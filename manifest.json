@@ -1,14 +1,15 @@
 {
-  "name": "KST Građevinski dnevnik",
-  "short_name": "KST Dnevnik",
-  "description": "Digitalna evidencija gradilišta i dnevnih listova.",
+  "name": "Smart Dnevnik",
+  "short_name": "Smart Dnevnik",
+  "description": "Pregledna evidencija gradilišta, građevinskih dnevnika i dnevnih listova.",
   "lang": "sr-Latn",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#eef2f4",
-  "theme_color": "#102c3c",
+  "background_color": "#f7f7f8",
+  "theme_color": "#ffffff",
   "icons": [
     {"src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
   ]
 }
+

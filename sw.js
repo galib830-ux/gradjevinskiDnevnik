@@ -1,4 +1,4 @@
-const CACHE = 'kst-dnevnik-v4.2';
+const CACHE = 'smart-dnevnik-faza-1-v1';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './manifest.json', './icon.png'];
 
 self.addEventListener('install', event => {
@@ -25,3 +25,4 @@ self.addEventListener('fetch', event => {
       .catch(() => caches.match(event.request).then(hit => hit || caches.match('./index.html')))
   );
 });
+

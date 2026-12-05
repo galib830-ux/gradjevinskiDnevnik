@@ -49,18 +49,22 @@ const SAMPLE_ENTRY = {
 };
 
 let state = loadState();
-let tab = activeJournal() ? 'dashboard' : 'projects';
+let tab = 'dashboard';
+let companyDraft = null;
+let investorDraft = null;
 let projectDraft = null;
 let journalDraft = null;
 let entryDraft = null;
 let editingEntryId = null;
 let searchQuery = '';
+let dashboardSearch = '';
 let sortMode = 'newest';
 let printMode = 'all';
 let printFrom = '';
 let printTo = '';
 let showSamplePdf = false;
 let statusTimer = null;
+let autosaveTimer = null;
 
 function today() {
   const date = new Date();
@@ -123,8 +127,11 @@ function normalizeJournal(journal, index = 0) {
     trade: String(journal.trade || 'Vodovod i kanalizacija'),
     contractor: String(journal.contractor || 'KST'),
     start: /^\d{4}-\d{2}-\d{2}$/.test(journal.start || '') ? journal.start : today(),
+    status: journal.status === 'finished' ? 'finished' : 'active',
     first,
     lastNumber: Math.max(first - 1, Number(journal.lastNumber || 0), ...entries.map(entry => Number(entry.number) || 0)),
+    draft: journal.draft && typeof journal.draft === 'object' ? {...journal.draft} : null,
+    updatedAt: journal.updatedAt || entries.at(-1)?.date || journal.start || today(),
     entries
   };
 }
@@ -136,7 +143,31 @@ function normalizeProject(project, index = 0) {
     name: String(project.name || `Gradilište ${index + 1}`),
     location: String(project.location || ''),
     investor: String(project.investor || ''),
+    companyId: String(project.companyId || ''),
+    investorId: String(project.investorId || ''),
+    status: project.status === 'finished' ? 'finished' : 'active',
     journals: Array.isArray(project.journals) ? project.journals.map(normalizeJournal) : []
+  };
+}
+
+function normalizeCompany(company, index = 0) {
+  return {
+    ...company,
+    id: String(company.id || uid()),
+    name: String(company.name || `Firma ${index + 1}`),
+    pib: String(company.pib || ''),
+    address: String(company.address || '')
+  };
+}
+
+function normalizeInvestor(investor, index = 0) {
+  return {
+    ...investor,
+    id: String(investor.id || uid()),
+    companyId: String(investor.companyId || ''),
+    name: String(investor.name || `Investitor ${index + 1}`),
+    pib: String(investor.pib || ''),
+    address: String(investor.address || '')
   };
 }
 
@@ -212,7 +243,27 @@ function migrateLegacy(data) {
 
 function normalizeState(data) {
   const source = Array.isArray(data?.projects) ? data : migrateLegacy(data || {});
-  const projects = (source.projects || []).map(normalizeProject);
+  const companies = Array.isArray(source.companies) && source.companies.length
+    ? source.companies.map(normalizeCompany)
+    : [normalizeCompany({name: 'KST'})];
+  let activeCompanyId = companies.some(company => company.id === source.activeCompanyId)
+    ? source.activeCompanyId
+    : companies[0].id;
+  const investors = Array.isArray(source.investors) ? source.investors.map(normalizeInvestor) : [];
+  const projects = (source.projects || []).map((rawProject, index) => {
+    const companyId = companies.some(company => company.id === rawProject.companyId) ? rawProject.companyId : activeCompanyId;
+    let investorId = investors.some(investor => investor.id === rawProject.investorId) ? rawProject.investorId : '';
+    if (!investorId && rawProject.investor) {
+      let investor = investors.find(item => item.companyId === companyId && item.name.toLocaleLowerCase('sr-Latn') === String(rawProject.investor).toLocaleLowerCase('sr-Latn'));
+      if (!investor) {
+        investor = normalizeInvestor({name: rawProject.investor, companyId});
+        investors.push(investor);
+      }
+      investorId = investor.id;
+    }
+    const investorName = investors.find(investor => investor.id === investorId)?.name || rawProject.investor || '';
+    return normalizeProject({...rawProject, companyId, investorId, investor: investorName}, index);
+  });
   let activeProjectId = projects.some(project => project.id === source.activeProjectId) ? source.activeProjectId : projects[0]?.id || null;
   let project = projects.find(item => item.id === activeProjectId) || null;
   let activeJournalId = project?.journals.some(journal => journal.id === source.activeJournalId) ? source.activeJournalId : project?.journals[0]?.id || null;
@@ -223,7 +274,18 @@ function normalizeState(data) {
       activeJournalId = withJournal.journals[0].id;
     }
   }
-  return {version: 4, projects, activeProjectId, activeJournalId, updatedAt: source.updatedAt || new Date().toISOString()};
+  const activeProjectCompany = projects.find(projectItem => projectItem.id === activeProjectId)?.companyId;
+  if (activeProjectCompany && companies.some(company => company.id === activeProjectCompany)) activeCompanyId = activeProjectCompany;
+  return {
+    version: 5,
+    companies,
+    investors,
+    projects,
+    activeCompanyId,
+    activeProjectId,
+    activeJournalId,
+    updatedAt: source.updatedAt || new Date().toISOString()
+  };
 }
 
 function loadState() {
@@ -246,14 +308,27 @@ function loadState() {
 
 function persist(message = 'Sačuvano na ovom uređaju.') {
   state.updatedAt = new Date().toISOString();
+  setSaveStatus('saving');
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    setStatus(message);
+    setSaveStatus('saved');
+    if (message) setStatus(message);
     return true;
   } catch (error) {
-    window.alert('Čuvanje nije uspelo. Izvezite rezervnu kopiju pre nastavka.');
+    setSaveStatus('error');
     return false;
   }
+}
+
+function setSaveStatus(status) {
+  const element = $('saveStatus');
+  if (!element) return;
+  element.className = `save-status ${status === 'saving' ? 'saving' : status === 'error' ? 'error' : ''}`;
+  element.textContent = status === 'saving'
+    ? 'Čuvanje izmena…'
+    : status === 'error'
+      ? 'Greška pri čuvanju.'
+      : 'Sve izmene sačuvane.';
 }
 
 function setStatus(message) {
@@ -266,6 +341,24 @@ function setStatus(message) {
 
 function activeProject() {
   return state.projects.find(project => project.id === state.activeProjectId) || null;
+}
+
+function activeCompany() {
+  return state.companies.find(company => company.id === state.activeCompanyId) || state.companies[0] || null;
+}
+
+function projectCompany(project) {
+  return state.companies.find(company => company.id === project?.companyId) || null;
+}
+
+function projectInvestor(project) {
+  return state.investors.find(investor => investor.id === project?.investorId) || null;
+}
+
+function allJournals(companyId = '') {
+  return state.projects
+    .filter(project => !companyId || project.companyId === companyId)
+    .flatMap(project => project.journals.map(journal => ({project, journal})));
 }
 
 function activeJournal() {
@@ -335,7 +428,10 @@ function previousEntryFor(journal, number) {
 }
 
 function go(nextTab) {
+  if (tab === 'new' && nextTab !== 'new') flushEntryAutosave();
   tab = nextTab;
+  companyDraft = null;
+  investorDraft = null;
   projectDraft = null;
   journalDraft = null;
   entryDraft = null;
@@ -352,26 +448,54 @@ function render() {
   const view = $('view');
   const project = activeProject();
   const journal = activeJournal();
-  if (tab === 'dashboard') view.innerHTML = journal ? renderDashboard(project, journal) : renderNoContext();
+  if (tab === 'dashboard') view.innerHTML = renderDashboard();
+  else if (tab === 'companies') view.innerHTML = renderCompanies();
+  else if (tab === 'investors') view.innerHTML = renderInvestors();
   else if (tab === 'projects') view.innerHTML = renderProjects();
+  else if (tab === 'journals') view.innerHTML = renderJournals();
   else if (tab === 'entries') view.innerHTML = journal ? renderEntries(project, journal) : renderNoContext();
   else if (tab === 'new') view.innerHTML = journal ? renderEntryForm(project, journal) : renderNoContext();
   else if (tab === 'print') view.innerHTML = renderPrint(project, journal);
   else if (tab === 'backup') view.innerHTML = renderBackup();
+  else if (tab === 'settings') view.innerHTML = renderSettings();
   updateDateHint();
+  if (tab === 'new' && !editingEntryId) window.setTimeout(() => document.querySelector('#entryForm [name="work"]')?.focus(), 40);
+}
+
+function navIcon(key) {
+  const icons = {
+    dashboard: '<path d="M3 3h7v7H3zM14 3h7v4h-7zM14 11h7v10h-7zM3 14h7v7H3z"/>',
+    companies: '<path d="M3 21h18M5 21V7l7-4 7 4v14M9 10h1M14 10h1M9 14h1M14 14h1M9 18h6"/>',
+    investors: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    projects: '<path d="M3 21h18M6 21V9l6-4 6 4v12M9 21v-6h6v6M9 11h.01M15 11h.01"/>',
+    journals: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2zM8 7h8M8 11h8"/>',
+    backup: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+    settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1v.1h-4v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1-.4h-.1v-4H3A1.7 1.7 0 0 0 4.6 8.5a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1v-.1h4V3A1.7 1.7 0 0 0 15.5 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 9c.14.36.36.7.6 1 .3.27.65.4 1 .4h.1v4H21a1.7 1.7 0 0 0-1.6 1.1z"/>'
+  };
+  return `<span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${icons[key] || ''}</svg></span>`;
 }
 
 function renderNavigation() {
   const items = [
-    ['dashboard', 'Početna'], ['projects', 'Gradilišta i dnevnici'], ['entries', 'Strane dnevnika'],
-    ['new', 'Nova strana'], ['print', 'Štampa'], ['backup', 'Arhiva']
+    ['dashboard', 'Radna površina'],
+    ['companies', 'Moje firme'],
+    ['investors', 'Investitori'],
+    ['projects', 'Gradilišta'],
+    ['journals', 'Građevinski dnevnici'],
+    ['backup', 'Arhiva'],
+    ['settings', 'Podešavanja']
   ];
-  $('primaryNav').innerHTML = items.map(([key, label]) => `<button type="button" data-go="${key}" class="${tab === key ? 'active' : ''}">${label}</button>`).join('');
+  const activeTab = ['entries', 'new', 'print'].includes(tab) ? 'journals' : tab;
+  $('primaryNav').innerHTML = items.map(([key, label]) => `<button type="button" data-go="${key}" class="${activeTab === key ? 'active' : ''}">${navIcon(key)}<span>${label}</span></button>`).join('');
 }
 
 function renderContextBar() {
   const bar = $('projectBar');
-  const journals = state.projects.flatMap(project => project.journals.map(journal => ({project, journal})));
+  if (['dashboard', 'companies', 'investors', 'projects', 'journals', 'backup', 'settings'].includes(tab)) {
+    bar.innerHTML = '';
+    return;
+  }
+  const journals = allJournals();
   if (!journals.length) {
     bar.innerHTML = '<div><strong>Nema otvorenog građevinskog dnevnika</strong><div class="muted">Prvo dodajte gradilište, zatim dnevnik za konkretan ugovor i radove.</div></div><button type="button" class="primary" data-act="addProject">Dodaj gradilište</button>';
     return;
@@ -380,43 +504,114 @@ function renderContextBar() {
 }
 
 function renderNoContext() {
-  return `<section class="panel"><div class="empty"><h2>Dodajte gradilište i građevinski dnevnik</h2><p>Jedno gradilište može imati više dnevnika sa posebnim ugovorom, ponudom, odgovornim izvođačem i nadzorom.</p><div class="actions empty-actions"><button type="button" class="primary" data-act="addProject">Dodaj gradilište</button><button type="button" data-act="showSamplePdf">Pogledaj primer lista</button></div></div></section>`;
+  return `<section class="panel"><div class="empty"><h2>Dodajte gradilište i građevinski dnevnik</h2><p>Hijerarhija je: firma → investitor → gradilište → građevinski dnevnik → listovi dnevnika.</p><div class="actions empty-actions"><button type="button" class="primary" data-act="addProject">Dodaj gradilište</button><button type="button" data-act="showSamplePdf">Pogledaj originalni obrazac</button></div></div></section>`;
 }
 
-function renderDashboard(project, journal) {
-  const recent = orderedEntries(journal, true).slice(0, 4);
-  const journalCount = state.projects.reduce((sum, item) => sum + item.journals.length, 0);
-  return `<div class="page-heading">
-    <div><p class="eyebrow">${esc(project.name)}</p><h1>${esc(journal.title)}</h1><p class="muted">${esc(project.investor || 'Investitor nije unet')} · ${esc(journal.trade)} · ${esc(journal.contract || 'Ugovor nije unet')}</p></div>
-    <button type="button" class="primary" data-go="new">Nova strana dnevnika</button>
-  </div>
-  <section class="stats-grid">
-    <div class="stat-card"><small>Gradilišta</small><strong>${state.projects.length}</strong></div>
-    <div class="stat-card"><small>Građevinski dnevnici</small><strong>${journalCount}</strong></div>
-    <div class="stat-card"><small>Strane ovog dnevnika</small><strong>${journal.entries.length}</strong></div>
-    <div class="stat-card"><small>Sledeća strana</small><strong>${nextNumber(journal)}</strong></div>
-  </section>
-  <section class="dashboard-grid">
-    <div class="panel"><div class="page-heading"><div><h2>Poslednje strane</h2><p class="muted">Evidencija samo iz aktivnog dnevnika.</p></div><button type="button" data-go="entries">Sve strane</button></div>${recent.length ? `<div class="list">${recent.map(entryRow).join('')}</div>` : '<div class="empty">Još nema unetih strana.</div>'}</div>
-    <aside class="panel"><h2>Aktivni dnevnik</h2><dl class="summary-list"><div><dt>Radovi</dt><dd>${esc(journal.trade)}</dd></div><div><dt>Ugovor</dt><dd>${esc(journal.contract || '—')}</dd></div><div><dt>Ponuda</dt><dd>${esc(journal.offer || '—')}</dd></div><div><dt>Odgovorni izvođač</dt><dd>${esc(journal.responsible || '—')}</dd></div><div><dt>Nadzor</dt><dd>${esc(journal.supervision || '—')}</dd></div></dl><div class="quick-actions"><button type="button" class="primary" data-go="print">Štampaj dnevnik</button><button type="button" data-act="editActiveJournal">Izmeni podatke dnevnika</button></div></aside>
+function journalActivity(journal) {
+  return orderedEntries(journal).at(-1)?.date || journal.updatedAt || journal.start || '';
+}
+
+function renderDashboard() {
+  const company = activeCompany();
+  const companyId = company?.id || '';
+  const projects = state.projects.filter(project => project.companyId === companyId);
+  const journals = allJournals(companyId);
+  const query = dashboardSearch.trim().toLocaleLowerCase('sr-Latn');
+  const recent = [...journals]
+    .filter(({project, journal}) => !query || [journal.title, journal.trade, journal.contract, project.name, project.investor].join(' ').toLocaleLowerCase('sr-Latn').includes(query))
+    .sort((a, b) => journalActivity(b.journal).localeCompare(journalActivity(a.journal)))
+    .slice(0, 6);
+  const activeProjects = projects.filter(project => project.status !== 'finished').length;
+  const activeJournals = journals.filter(({journal}) => journal.status !== 'finished').length;
+  const finishedJournals = journals.filter(({journal}) => journal.status === 'finished').length;
+  const totalEntries = journals.reduce((sum, {journal}) => sum + journal.entries.length, 0);
+  const journal = activeJournal();
+  return `<div class="page-heading"><div><p class="eyebrow">Pregled poslovanja</p><h1>Radna površina</h1><p class="muted">Brz pregled gradilišta i građevinskih dnevnika za izabranu firmu.</p></div></div>
+    <section class="dashboard-toolbar panel">
+      <label><span>Pretraga dnevnika</span><input id="dashboardSearch" type="search" value="${esc(dashboardSearch)}" placeholder="Naziv, radovi, ugovor ili gradilište"></label>
+      <label><span>Aktivna firma</span><select id="activeCompanySelect">${state.companies.map(item => `<option value="${item.id}"${item.id === companyId ? ' selected' : ''}>${esc(item.name)}</option>`).join('')}</select></label>
+      <button type="button" class="primary" data-act="quickNewJournal">Novi dnevnik</button>
+    </section>
+    <section class="stats-grid">
+      <div class="stat-card"><small>Aktivna gradilišta</small><strong>${activeProjects}</strong></div>
+      <div class="stat-card"><small>Aktivni dnevnici</small><strong>${activeJournals}</strong></div>
+      <div class="stat-card"><small>Završeni dnevnici</small><strong>${finishedJournals}</strong></div>
+      <div class="stat-card"><small>Ukupno popunjenih listova</small><strong>${totalEntries}</strong></div>
+    </section>
+    <section class="dashboard-grid">
+      <div class="panel"><div class="page-heading"><div><h2>Poslednje korišćeni dnevnici</h2><p class="muted">Najskorije vođeni dnevnici izabrane firme.</p></div><button type="button" data-go="journals">Svi dnevnici</button></div>
+        ${recent.length ? `<div class="journal-list">${recent.map(({project, journal}) => journalCard(project, journal)).join('')}</div>` : '<div class="empty">Nema dnevnika koji odgovaraju pretrazi.</div>'}
+      </div>
+      <aside class="panel"><h2>Aktivni dnevnik</h2>
+        ${journal ? `<dl class="summary-list"><div><dt>Dnevnik</dt><dd>${esc(journal.title)}</dd></div><div><dt>Gradilište</dt><dd>${esc(activeProject()?.name || '—')}</dd></div><div><dt>Radovi</dt><dd>${esc(journal.trade)}</dd></div><div><dt>Ugovor</dt><dd>${esc(journal.contract || '—')}</dd></div><div><dt>Sledeći list</dt><dd>${nextNumber(journal)}</dd></div></dl><div class="quick-actions"><button type="button" class="primary" data-go="new">Novi list</button><button type="button" data-go="entries">Otvori dnevnik</button></div>` : '<div class="empty small-empty">Još nema aktivnog dnevnika.</div>'}
+      </aside>
+    </section>`;
+}
+
+function renderCompanies() {
+  return `<section class="panel"><div class="page-heading"><div><p class="eyebrow">Organizacija</p><h1>Moje firme</h1><p class="muted">Svaka firma ima svoje investitore, gradilišta i dnevnike.</p></div><button type="button" class="primary" data-act="addCompany">Nova firma</button></div>
+    <div class="table-card"><table class="data-table"><thead><tr><th>Naziv</th><th>PIB</th><th>Investitori</th><th>Gradilišta</th><th>Radnje</th></tr></thead><tbody>
+      ${state.companies.map(company => `<tr><td><strong>${esc(company.name)}</strong>${company.id === state.activeCompanyId ? ' <span class="pill">Aktivna</span>' : ''}</td><td>${esc(company.pib || '—')}</td><td>${state.investors.filter(item => item.companyId === company.id).length}</td><td>${state.projects.filter(item => item.companyId === company.id).length}</td><td><div class="list-actions"><button type="button" data-act="activateCompany" data-id="${company.id}">Izaberi</button><button type="button" data-act="editCompany" data-id="${company.id}">Izmeni</button><button type="button" class="danger" data-act="deleteCompany" data-id="${company.id}">Obriši</button></div></td></tr>`).join('') || '<tr><td colspan="5">Nema firmi.</td></tr>'}
+    </tbody></table></div></section>${companyDraft ? renderCompanyForm(companyDraft) : ''}`;
+}
+
+function renderCompanyForm(company) {
+  return `<form id="companyForm" class="panel form-panel" novalidate><div class="page-heading"><div><p class="eyebrow">${company.id ? 'Izmena firme' : 'Nova firma'}</p><h2>Podaci firme</h2></div></div><div class="grid"><label><span>Naziv firme <b class="required">*</b></span><input name="name" required value="${esc(company.name || '')}"></label><label><span>PIB</span><input name="pib" value="${esc(company.pib || '')}"></label><label class="full"><span>Adresa</span><input name="address" value="${esc(company.address || '')}"></label></div><div class="actions"><button type="submit" class="primary">Sačuvaj firmu</button><button type="button" data-act="cancelForms">Otkaži</button></div></form>`;
+}
+
+function renderInvestors() {
+  const company = activeCompany();
+  const rows = state.investors.filter(investor => !company || investor.companyId === company.id);
+  return `<section class="panel"><div class="page-heading"><div><p class="eyebrow">${esc(company?.name || 'Sve firme')}</p><h1>Investitori</h1><p class="muted">Investitori su povezani sa firmom i koriste se pri kreiranju gradilišta.</p></div><button type="button" class="primary" data-act="addInvestor">Novi investitor</button></div>
+    <div class="table-card"><table class="data-table"><thead><tr><th>Naziv</th><th>PIB</th><th>Adresa</th><th>Gradilišta</th><th>Radnje</th></tr></thead><tbody>
+      ${rows.map(investor => `<tr><td><strong>${esc(investor.name)}</strong></td><td>${esc(investor.pib || '—')}</td><td>${esc(investor.address || '—')}</td><td>${state.projects.filter(project => project.investorId === investor.id).length}</td><td><div class="list-actions"><button type="button" data-act="editInvestor" data-id="${investor.id}">Izmeni</button><button type="button" class="danger" data-act="deleteInvestor" data-id="${investor.id}">Obriši</button></div></td></tr>`).join('') || '<tr><td colspan="5">Nema unetih investitora za ovu firmu.</td></tr>'}
+    </tbody></table></div></section>${investorDraft ? renderInvestorForm(investorDraft) : ''}`;
+}
+
+function renderInvestorForm(investor) {
+  return `<form id="investorForm" class="panel form-panel" novalidate><div class="page-heading"><div><p class="eyebrow">${investor.id ? 'Izmena investitora' : 'Novi investitor'}</p><h2>Podaci investitora</h2></div></div><div class="grid"><label><span>Firma <b class="required">*</b></span><select name="companyId" required>${state.companies.map(company => `<option value="${company.id}"${company.id === (investor.companyId || state.activeCompanyId) ? ' selected' : ''}>${esc(company.name)}</option>`).join('')}</select></label><label><span>Naziv investitora <b class="required">*</b></span><input name="name" required value="${esc(investor.name || '')}"></label><label><span>PIB</span><input name="pib" value="${esc(investor.pib || '')}"></label><label><span>Adresa</span><input name="address" value="${esc(investor.address || '')}"></label></div><div class="actions"><button type="submit" class="primary">Sačuvaj investitora</button><button type="button" data-act="cancelForms">Otkaži</button></div></form>`;
+}
+
+function renderJournals() {
+  const company = activeCompany();
+  const rows = allJournals(company?.id);
+  return `<section class="panel"><div class="page-heading"><div><p class="eyebrow">${esc(company?.name || '')}</p><h1>Građevinski dnevnici</h1><p class="muted">Svaki dnevnik ima nezavisan ugovor, ponudu, odgovorna lica i numeraciju listova.</p></div><button type="button" class="primary" data-act="quickNewJournal">Novi dnevnik</button></div>
+    ${rows.length ? `<div class="journal-list">${rows.map(({project, journal}) => journalCard(project, journal)).join('')}</div>` : '<div class="empty">Nema građevinskih dnevnika za izabranu firmu.</div>'}
+  </section>${journalDraft ? renderJournalForm(journalDraft) : ''}`;
+}
+
+function renderSettings() {
+  return `<section class="panel"><div class="page-heading"><div><p class="eyebrow">Podešavanja</p><h1>Podešavanja aplikacije</h1><p class="muted">Osnovne informacije o trenutnoj fazi Smart Dnevnika.</p></div></div>
+    <div class="local-notice"><span class="storage-dot" aria-hidden="true"></span><div><strong>Podaci se trenutno čuvaju lokalno na ovom uređaju</strong><p>Ovo nije Supabase baza. Podaci sa telefona se ne pojavljuju automatski na računaru. Koristite rezervne kopije iz Arhive do naredne faze.</p></div></div>
+    <dl class="summary-list"><div><dt>Jezik</dt><dd>Srpski, latinica</dd></div><div><dt>Način čuvanja</dt><dd>Lokalno u pregledaču</dd></div><div><dt>Verzija</dt><dd>Smart Dnevnik – Faza 1</dd></div></dl>
   </section>`;
 }
 
 function renderProjects() {
-  const cards = state.projects.map(project => `<article class="project-block">
-    <header class="project-block-head"><div><p class="eyebrow">Gradilište</p><h2>${esc(project.name)}</h2><p class="muted">${esc(project.investor || 'Investitor nije unet')} · ${esc(project.location || 'Mesto nije uneto')}</p></div><div class="list-actions"><button type="button" data-act="addJournal" data-project="${project.id}" class="primary">Novi dnevnik</button><button type="button" data-act="editProject" data-id="${project.id}">Izmeni gradilište</button><button type="button" data-act="deleteProject" data-id="${project.id}" class="danger">Obriši</button></div></header>
-    <div class="journal-list">${project.journals.length ? project.journals.map(journal => journalCard(project, journal)).join('') : '<div class="empty small-empty">Za ovo gradilište još nema dnevnika.</div>'}</div>
+  const company = activeCompany();
+  const projects = state.projects.filter(project => !company || project.companyId === company.id);
+  const cards = projects.map(project => `<article class="project-block">
+    <header class="project-block-head"><div><p class="eyebrow">${esc(projectCompany(project)?.name || 'Firma')}</p><h2>${esc(project.name)}</h2><p class="muted">${esc(projectInvestor(project)?.name || project.investor || 'Investitor nije unet')} · ${esc(project.location || 'Mesto nije uneto')}</p></div><div class="list-actions"><span class="status-badge ${project.status === 'finished' ? 'finished' : ''}">${project.status === 'finished' ? 'Završeno' : 'Aktivno'}</span><button type="button" data-act="addJournal" data-project="${project.id}" class="primary">Novi dnevnik</button><button type="button" data-act="editProject" data-id="${project.id}">Izmeni</button><button type="button" data-act="deleteProject" data-id="${project.id}" class="danger">Obriši</button></div></header>
+    <div class="journal-list">${project.journals.length ? `<div class="muted small">${project.journals.length} dnevnik(a) · ${project.journals.reduce((sum, journal) => sum + journal.entries.length, 0)} popunjenih listova</div>` : '<div class="muted small">Za ovo gradilište još nema dnevnika.</div>'}</div>
   </article>`).join('');
-  return `<section class="panel"><div class="page-heading"><div><p class="eyebrow">Organizacija</p><h1>Gradilišta i građevinski dnevnici</h1><p class="muted">Gradilište čuva objekat i investitora. Svaki dnevnik ispod njega ima svoj ugovor, ponudu, radove, odgovornog izvođača i nadzor.</p></div><button type="button" class="primary" data-act="addProject">Novo gradilište</button></div>${cards || '<div class="empty">Nema unetih gradilišta.</div>'}</section>${projectDraft ? renderProjectForm(projectDraft) : ''}${journalDraft ? renderJournalForm(journalDraft) : ''}`;
+  return `<section class="panel"><div class="page-heading"><div><p class="eyebrow">${esc(company?.name || 'Organizacija')}</p><h1>Gradilišta</h1><p class="muted">Svako gradilište pripada jednoj firmi i jednom investitoru, a može imati više nezavisnih dnevnika.</p></div><button type="button" class="primary" data-act="addProject">Novo gradilište</button></div>${cards || '<div class="empty">Nema unetih gradilišta za izabranu firmu.</div>'}</section>${projectDraft ? renderProjectForm(projectDraft) : ''}`;
 }
 
 function journalCard(project, journal) {
   const active = journal.id === state.activeJournalId;
-  return `<div class="journal-card ${active ? 'active-journal' : ''}"><div><div class="list-title">${esc(journal.title)} ${active ? '<span class="pill">Aktivan</span>' : ''}</div><div class="list-summary">${esc(journal.trade)} · Ugovor: ${esc(journal.contract || '—')} · Ponuda: ${esc(journal.offer || '—')}</div><div class="muted small">${journal.entries.length} strana · Odgovorni izvođač: ${esc(journal.responsible || '—')} · Nadzor: ${esc(journal.supervision || '—')}</div></div><div class="list-actions"><button type="button" data-act="openJournal" data-id="${journal.id}">${active ? 'Otvori strane' : 'Postavi kao aktivan'}</button><button type="button" data-act="editJournal" data-id="${journal.id}">Izmeni</button><button type="button" data-act="deleteJournal" data-id="${journal.id}" class="danger">Obriši</button></div></div>`;
+  return `<div class="journal-card ${active ? 'active-journal' : ''}"><div><div class="list-title">${esc(journal.title)} ${active ? '<span class="pill">Aktivan izbor</span>' : ''}</div><div class="list-summary">${esc(project.name)} · ${esc(projectInvestor(project)?.name || project.investor || 'Bez investitora')} · ${esc(journal.trade)}</div><div class="muted small">Ugovor: ${esc(journal.contract || '—')} · Ponuda: ${esc(journal.offer || '—')} · ${journal.entries.length} listova</div></div><div class="list-actions"><span class="status-badge ${journal.status === 'finished' ? 'finished' : ''}">${journal.status === 'finished' ? 'Završen' : 'Aktivan'}</span><button type="button" data-act="openJournal" data-id="${journal.id}">Otvori</button><button type="button" data-act="editJournal" data-id="${journal.id}">Izmeni</button><button type="button" data-act="deleteJournal" data-id="${journal.id}" class="danger">Obriši</button></div></div>`;
 }
 
 function renderProjectForm(project) {
-  return `<form id="projectForm" class="panel form-panel" novalidate><div class="page-heading"><div><p class="eyebrow">${project.id ? 'Izmena gradilišta' : 'Novo gradilište'}</p><h2>Objekat i investitor</h2></div></div><div class="grid"><label><span>Naziv objekta <b class="required">*</b></span><input name="name" required value="${esc(project.name || '')}"></label><label><span>Mesto / lokacija</span><input name="location" value="${esc(project.location || '')}"></label><label class="full"><span>Investitor</span><input name="investor" value="${esc(project.investor || '')}"></label></div><div class="actions"><button type="submit" class="primary">Sačuvaj gradilište</button><button type="button" data-act="cancelForms">Otkaži</button></div></form>`;
+  const companyId = project.companyId || state.activeCompanyId || state.companies[0]?.id || '';
+  const investors = state.investors.filter(investor => investor.companyId === companyId);
+  return `<form id="projectForm" class="panel form-panel" novalidate><div class="page-heading"><div><p class="eyebrow">${project.id ? 'Izmena gradilišta' : 'Novo gradilište'}</p><h2>Podaci gradilišta</h2></div></div><div class="grid">
+    <label><span>Firma <b class="required">*</b></span><select id="projectCompany" name="companyId" required>${state.companies.map(company => `<option value="${company.id}"${company.id === companyId ? ' selected' : ''}>${esc(company.name)}</option>`).join('')}</select></label>
+    <label><span>Investitor <b class="required">*</b></span><select id="projectInvestor" name="investorId" required>${investors.map(investor => `<option value="${investor.id}"${investor.id === project.investorId ? ' selected' : ''}>${esc(investor.name)}</option>`).join('')}</select></label>
+    <label><span>Naziv objekta <b class="required">*</b></span><input name="name" required value="${esc(project.name || '')}"></label>
+    <label><span>Mesto / lokacija</span><input name="location" value="${esc(project.location || '')}"></label>
+    <label><span>Status</span><select name="status"><option value="active"${project.status !== 'finished' ? ' selected' : ''}>Aktivno</option><option value="finished"${project.status === 'finished' ? ' selected' : ''}>Završeno</option></select></label>
+  </div>${investors.length ? '' : '<div class="warning">Za izabranu firmu prvo dodajte investitora u meniju „Investitori“.</div>'}<div class="actions"><button type="submit" class="primary"${investors.length ? '' : ' disabled'}>Sačuvaj gradilište</button><button type="button" data-act="cancelForms">Otkaži</button></div></form>`;
 }
 
 function renderJournalForm(draft) {
@@ -432,6 +627,7 @@ function renderJournalForm(draft) {
     <label><span>Odgovorni projektant</span><input name="designer" value="${esc(journal.designer || '')}"></label>
     <label><span>Početak dnevnika <b class="required">*</b></span><input name="start" type="date" required value="${esc(journal.start || nextBusinessDate(today()))}"></label>
     <label><span>Početni broj strane <b class="required">*</b></span><input name="first" type="number" min="1" required value="${esc(journal.first || 1)}"></label>
+    <label><span>Status dnevnika</span><select name="status"><option value="active"${journal.status !== 'finished' ? ' selected' : ''}>Aktivan</option><option value="finished"${journal.status === 'finished' ? ' selected' : ''}>Završen</option></select></label>
     <label class="full"><span>Napomena uz dnevnik</span><textarea name="note">${esc(journal.note || '')}</textarea></label>
   </div><div class="actions"><button type="submit" class="primary">Sačuvaj dnevnik</button><button type="button" data-act="cancelForms">Otkaži</button></div></form>`;
 }
@@ -452,11 +648,11 @@ function smallInput(name, value, type = 'text', extra = '') {
 }
 
 function renderEntryForm(project, journal) {
-  const entry = entryDraft || suggestedEntry(journal);
+  const entry = entryDraft || journal.draft || suggestedEntry(journal);
   [1, 2, 3].forEach(index => {
     if (!entry[`shift${index}Hours`]) entry[`shift${index}Hours`] = calculatedHours(entry[`shift${index}From`], entry[`shift${index}To`]);
   });
-  const number = editingEntryId ? journal.entries.find(item => item.id === editingEntryId)?.number : nextNumber(journal);
+  const number = editingEntryId ? journal.entries.find(item => item.id === editingEntryId)?.number : Number(journal.draft?.number) || nextNumber(journal);
   const previous = previousEntryFor(journal, number);
   return `<div class="editor-workspace${previous ? ' has-reference' : ''}"><form id="entryForm" class="panel editor-form" novalidate>
     <div class="page-heading"><div><p class="eyebrow">${esc(project.name)} · ${esc(journal.title)}</p><h1>${editingEntryId ? 'Izmena' : 'Nova'} strana br. ${number}</h1><p id="dateHint" class="muted"></p></div><div class="form-heading-actions">${previous ? `<button type="button" class="secondary mobile-reference-button" data-act="togglePrevious">Pogledaj prethodnu stranu ${previous.number}</button>` : ''}${!editingEntryId && previous ? '<button type="button" data-act="fillFromLatest">Popuni iz prethodne strane</button>' : ''}</div></div>
@@ -520,7 +716,7 @@ function journalSheet(project, journal, entry) {
 }
 
 function renderBackup() {
-  return `<section class="panel"><div class="page-heading"><div><p class="eyebrow">Sigurnost podataka</p><h1>Arhiva i rezervne kopije</h1><p class="muted">Kopija čuva sva gradilišta, sve dnevnike i sve njihove strane.</p></div></div><div class="backup-grid"><div class="notice"><h2>Rezervna kopija</h2><div class="actions"><button type="button" class="primary" data-act="exportData">Izvezi JSON</button><button type="button" data-act="chooseImport">Uvezi JSON</button><input id="importFile" type="file" accept=".json,application/json" hidden></div></div><div class="notice"><h2>Dodavanje na iPhone</h2><ol class="steps"><li>Otvorite aplikaciju u Safari-ju.</li><li>Pritisnite Deljenje.</li><li>Izaberite „Dodaj na početni ekran“.</li></ol><button type="button" data-act="requestStorage">Zaštiti lokalno čuvanje</button></div><div class="notice full"><h2>Važno</h2><p>Brisanje podataka Safari-ja može obrisati lokalnu evidenciju. Redovno izvozite rezervnu kopiju.</p></div><div class="notice full"><h2>Brisanje evidencije</h2><button type="button" class="danger" data-act="clearAll">Obriši sve lokalne podatke</button></div></div></section>`;
+  return `<section class="panel"><div class="page-heading"><div><p class="eyebrow">Sigurnost podataka</p><h1>Arhiva i rezervne kopije</h1><p class="muted">Kopija čuva firme, investitore, gradilišta, dnevnike i njihove listove.</p></div></div><div class="backup-grid"><div class="notice"><h2>Rezervna kopija</h2><p class="muted">Izvezite kopiju pre promene telefona ili brisanja podataka pregledača.</p><div class="actions"><button type="button" class="primary" data-act="exportData">Izvezi JSON</button><button type="button" data-act="chooseImport">Uvezi JSON</button><input id="importFile" type="file" accept=".json,application/json" hidden></div></div><div class="notice"><h2>Dodavanje na iPhone</h2><ol class="steps"><li>Otvorite aplikaciju u Safari-ju.</li><li>Pritisnite Deljenje.</li><li>Izaberite „Dodaj na početni ekran“.</li></ol><button type="button" data-act="requestStorage">Zaštiti lokalno čuvanje</button></div><div class="local-notice full"><span class="storage-dot" aria-hidden="true"></span><div><strong>Trenutno lokalno čuvanje</strong><p>Podaci su samo na ovom uređaju. Supabase sinhronizacija nije deo Faze 1 i biće dodata kasnije.</p></div></div><div class="notice full"><h2>Brisanje evidencije</h2><button type="button" class="danger" data-act="clearAll">Obriši sve lokalne podatke</button></div></div></section>`;
 }
 
 function formObject(form) {
@@ -567,14 +763,50 @@ function saveCurrentEntry() {
     const existing = journal.entries.find(item => item.id === editingEntryId);
     if (!existing) return null;
     Object.assign(existing, values);
+    journal.updatedAt = new Date().toISOString();
     persist(`Strana ${existing.number} je automatski sačuvana.`);
     return {number: existing.number, edited: true};
   }
-  const number = nextNumber(journal);
+  const number = Number(journal.draft?.number) || nextNumber(journal);
   journal.entries.push(normalizeEntry({...values, id: uid(), number}));
   journal.lastNumber = number;
+  journal.draft = null;
+  journal.updatedAt = new Date().toISOString();
   persist(`Strana ${number} je automatski sačuvana.`);
   return {number, edited: false};
+}
+
+function autoSaveEntryDraft() {
+  const form = $('entryForm');
+  const journal = activeJournal();
+  if (!form || !journal) return false;
+  const values = formObject(form);
+  if (!values.date) values.date = today();
+  if (editingEntryId) {
+    const existing = journal.entries.find(item => item.id === editingEntryId);
+    if (!existing) return false;
+    Object.assign(existing, values);
+  } else {
+    journal.draft = {...values, number: Number(journal.draft?.number) || nextNumber(journal), savedAt: new Date().toISOString()};
+  }
+  journal.updatedAt = new Date().toISOString();
+  return persist('');
+}
+
+function scheduleEntryAutosave() {
+  window.clearTimeout(autosaveTimer);
+  setSaveStatus('saving');
+  autosaveTimer = window.setTimeout(() => {
+    autosaveTimer = null;
+    autoSaveEntryDraft();
+  }, 550);
+}
+
+function flushEntryAutosave() {
+  if (!autosaveTimer) return;
+  window.clearTimeout(autosaveTimer);
+  autosaveTimer = null;
+  autoSaveEntryDraft();
 }
 
 function exportData() {
@@ -582,7 +814,7 @@ function exportData() {
   const url = URL.createObjectURL(new Blob([payload], {type: 'application/json'}));
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = `KST-gradjevinski-dnevnici-${today()}.json`;
+  anchor.download = `Smart-Dnevnik-rezervna-kopija-${today()}.json`;
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
@@ -622,10 +854,66 @@ document.addEventListener('click', event => {
   const project = activeProject();
   const journal = activeJournal();
 
-  if (action === 'addProject') {
+  if (action === 'addCompany') {
+    companyDraft = {};
+    render();
+    window.setTimeout(() => $('companyForm')?.scrollIntoView({behavior: 'smooth'}), 40);
+  } else if (action === 'editCompany') {
+    companyDraft = {...state.companies.find(company => company.id === id)};
+    render();
+    window.setTimeout(() => $('companyForm')?.scrollIntoView({behavior: 'smooth'}), 40);
+  } else if (action === 'activateCompany') {
+    state.activeCompanyId = id;
+    const firstProject = state.projects.find(item => item.companyId === id);
+    const firstWithJournal = state.projects.find(item => item.companyId === id && item.journals.length);
+    state.activeProjectId = firstWithJournal?.id || firstProject?.id || null;
+    state.activeJournalId = firstWithJournal?.journals[0]?.id || null;
+    persist('Aktivna firma je promenjena.');
+    go('dashboard');
+  } else if (action === 'deleteCompany') {
+    const hasData = state.investors.some(item => item.companyId === id) || state.projects.some(item => item.companyId === id);
+    if (hasData) setStatus('Firmu nije moguće obrisati dok ima investitore ili gradilišta.');
+    else if (state.companies.length === 1) setStatus('Mora postojati najmanje jedna firma.');
+    else if (window.confirm('Obrisati ovu firmu?')) {
+      state.companies = state.companies.filter(company => company.id !== id);
+      if (state.activeCompanyId === id) state.activeCompanyId = state.companies[0]?.id || null;
+      persist('Firma je obrisana.');
+      render();
+    }
+  } else if (action === 'addInvestor') {
+    investorDraft = {companyId: state.activeCompanyId};
+    render();
+    window.setTimeout(() => $('investorForm')?.scrollIntoView({behavior: 'smooth'}), 40);
+  } else if (action === 'editInvestor') {
+    investorDraft = {...state.investors.find(investor => investor.id === id)};
+    render();
+    window.setTimeout(() => $('investorForm')?.scrollIntoView({behavior: 'smooth'}), 40);
+  } else if (action === 'deleteInvestor') {
+    if (state.projects.some(item => item.investorId === id)) setStatus('Investitora nije moguće obrisati dok ima gradilišta.');
+    else if (window.confirm('Obrisati ovog investitora?')) {
+      state.investors = state.investors.filter(investor => investor.id !== id);
+      persist('Investitor je obrisan.');
+      render();
+    }
+  } else if (action === 'quickNewJournal') {
+    const targetProject = (project?.companyId === state.activeCompanyId ? project : null)
+      || state.projects.find(item => item.companyId === state.activeCompanyId);
+    if (!targetProject) {
+      tab = 'projects';
+      projectDraft = {companyId: state.activeCompanyId};
+      render();
+      setStatus('Prvo dodajte gradilište za izabranu firmu.');
+      window.setTimeout(() => $('projectForm')?.scrollIntoView({behavior: 'smooth'}), 40);
+    } else {
+      tab = 'journals';
+      journalDraft = {projectId: targetProject.id, journal: {start: nextBusinessDate(today()), first: 1, contractor: projectCompany(targetProject)?.name || 'KST', trade: TRADE_OPTIONS[0], status: 'active'}};
+      render();
+      window.setTimeout(() => $('journalForm')?.scrollIntoView({behavior: 'smooth'}), 40);
+    }
+  } else if (action === 'addProject') {
     showSamplePdf = false;
     tab = 'projects';
-    projectDraft = {};
+    projectDraft = {companyId: state.activeCompanyId, status: 'active'};
     journalDraft = null;
     render();
     window.setTimeout(() => $('projectForm')?.scrollIntoView({behavior: 'smooth'}), 40);
@@ -647,22 +935,23 @@ document.addEventListener('click', event => {
       render();
     }
   } else if (action === 'addJournal') {
-    tab = 'projects';
+    const ownerProject = state.projects.find(item => item.id === button.dataset.project);
+    tab = 'journals';
     projectDraft = null;
-    journalDraft = {projectId: button.dataset.project, journal: {start: nextBusinessDate(today()), first: 1, contractor: 'KST', trade: TRADE_OPTIONS[0]}};
+    journalDraft = {projectId: button.dataset.project, journal: {start: nextBusinessDate(today()), first: 1, contractor: projectCompany(ownerProject)?.name || 'KST', trade: TRADE_OPTIONS[0], status: 'active'}};
     render();
     window.setTimeout(() => $('journalForm')?.scrollIntoView({behavior: 'smooth'}), 40);
   } else if (action === 'editJournal') {
     const found = locateJournal(id);
     if (found) {
-      tab = 'projects';
+      tab = 'journals';
       projectDraft = null;
       journalDraft = {projectId: found.project.id, journal: {...found.journal}};
       render();
       window.setTimeout(() => $('journalForm')?.scrollIntoView({behavior: 'smooth'}), 40);
     }
   } else if (action === 'editActiveJournal' && journal) {
-    tab = 'projects';
+    tab = 'journals';
     journalDraft = {projectId: project.id, journal: {...journal}};
     projectDraft = null;
     render();
@@ -684,10 +973,13 @@ document.addEventListener('click', event => {
     if (found) {
       state.activeProjectId = found.project.id;
       state.activeJournalId = found.journal.id;
+      state.activeCompanyId = found.project.companyId;
       persist('Aktivni dnevnik je promenjen.');
       go('entries');
     }
   } else if (action === 'cancelForms') {
+    companyDraft = null;
+    investorDraft = null;
     projectDraft = null;
     journalDraft = null;
     render();
@@ -720,6 +1012,7 @@ document.addEventListener('click', event => {
       setStatus('Podaci su kopirani iz prethodne strane.');
     }
   } else if (action === 'saveAndNew' && journal) {
+    flushEntryAutosave();
     const saved = saveCurrentEntry();
     if (saved) {
       editingEntryId = null;
@@ -730,6 +1023,7 @@ document.addEventListener('click', event => {
       window.scrollTo({top: 0, behavior: 'smooth'});
     }
   } else if (action === 'saveAndExit' && journal) {
+    flushEntryAutosave();
     const saved = saveCurrentEntry();
     if (saved) {
       go('entries');
@@ -787,21 +1081,50 @@ document.addEventListener('submit', event => {
   if (form.id === 'entryForm') return;
   if (!validateForm(form)) return;
 
+  if (form.id === 'companyForm') {
+    const values = formObject(form);
+    if (companyDraft?.id) Object.assign(state.companies.find(company => company.id === companyDraft.id), values);
+    else {
+      const created = normalizeCompany({...values, id: uid()});
+      state.companies.push(created);
+      state.activeCompanyId = created.id;
+    }
+    companyDraft = null;
+    persist('Podaci firme su sačuvani.');
+    render();
+  }
+
+  if (form.id === 'investorForm') {
+    const values = formObject(form);
+    if (investorDraft?.id) {
+      Object.assign(state.investors.find(investor => investor.id === investorDraft.id), values);
+      state.projects.filter(project => project.investorId === investorDraft.id).forEach(project => { project.investor = values.name; });
+    }
+    else state.investors.push(normalizeInvestor({...values, id: uid()}));
+    investorDraft = null;
+    persist('Podaci investitora su sačuvani.');
+    render();
+  }
+
   if (form.id === 'projectForm') {
     const values = formObject(form);
+    values.investor = state.investors.find(investor => investor.id === values.investorId)?.name || '';
     if (projectDraft?.id) {
       Object.assign(state.projects.find(item => item.id === projectDraft.id), values);
+      state.activeCompanyId = values.companyId;
       persist('Podaci gradilišta su ažurirani.');
       projectDraft = null;
       render();
     } else {
       const created = normalizeProject({...values, id: uid(), journals: []});
       state.projects.push(created);
+      state.activeCompanyId = created.companyId;
       state.activeProjectId = created.id;
       state.activeJournalId = null;
       persist('Gradilište je sačuvano. Sada dodajte prvi dnevnik.');
       projectDraft = null;
-      journalDraft = {projectId: created.id, journal: {start: nextBusinessDate(today()), first: 1, contractor: 'KST', trade: TRADE_OPTIONS[0]}};
+      tab = 'journals';
+      journalDraft = {projectId: created.id, journal: {start: nextBusinessDate(today()), first: 1, contractor: projectCompany(created)?.name || 'KST', trade: TRADE_OPTIONS[0], status: 'active'}};
       render();
       window.setTimeout(() => $('journalForm')?.scrollIntoView({behavior: 'smooth'}), 40);
     }
@@ -815,12 +1138,15 @@ document.addEventListener('submit', event => {
     if (journalDraft?.journal?.id) {
       const existing = owner.journals.find(item => item.id === journalDraft.journal.id);
       Object.assign(existing, values);
+      existing.updatedAt = new Date().toISOString();
+      state.activeCompanyId = owner.companyId;
       state.activeProjectId = owner.id;
       state.activeJournalId = existing.id;
       persist('Podaci građevinskog dnevnika su ažurirani.');
     } else {
       const created = normalizeJournal({...values, id: uid(), entries: [], lastNumber: values.first - 1});
       owner.journals.push(created);
+      state.activeCompanyId = owner.companyId;
       state.activeProjectId = owner.id;
       state.activeJournalId = created.id;
       persist('Građevinski dnevnik je sačuvan.');
@@ -832,9 +1158,18 @@ document.addEventListener('submit', event => {
 
 document.addEventListener('change', async event => {
   const target = event.target;
-  if (target.id === 'activeJournalSelect') {
+  if (target.id === 'activeCompanySelect') {
+    state.activeCompanyId = target.value;
+    const firstProject = state.projects.find(project => project.companyId === target.value);
+    const firstWithJournal = state.projects.find(project => project.companyId === target.value && project.journals.length);
+    state.activeProjectId = firstWithJournal?.id || firstProject?.id || null;
+    state.activeJournalId = firstWithJournal?.journals[0]?.id || null;
+    persist('');
+    render();
+  } else if (target.id === 'activeJournalSelect') {
     const found = locateJournal(target.value);
     if (found) {
+      state.activeCompanyId = found.project.companyId;
       state.activeProjectId = found.project.id;
       state.activeJournalId = found.journal.id;
       printFrom = '';
@@ -843,11 +1178,16 @@ document.addEventListener('change', async event => {
       tab = 'dashboard';
       render();
     }
+  } else if (target.id === 'projectCompany') {
+    projectDraft = {...formObject(target.form), id: projectDraft?.id || '', companyId: target.value, investorId: ''};
+    render();
+    window.setTimeout(() => $('projectForm')?.scrollIntoView({behavior: 'smooth'}), 20);
   } else if (target.id === 'entrySort') {
     sortMode = target.value;
     render();
   } else if (target.name === 'date') {
     updateDateHint();
+    scheduleEntryAutosave();
   } else if (target.id === 'importFile' && target.files?.[0]) {
     try {
       const parsed = JSON.parse(await target.files[0].text());
@@ -859,7 +1199,7 @@ document.addEventListener('change', async event => {
         go(activeJournal() ? 'dashboard' : 'projects');
       }
     } catch (error) {
-      window.alert('Datoteka nije ispravna KST rezervna kopija.');
+      window.alert('Datoteka nije ispravna Smart Dnevnik rezervna kopija.');
     } finally {
       target.value = '';
     }
@@ -868,7 +1208,14 @@ document.addEventListener('change', async event => {
 
 document.addEventListener('input', event => {
   const target = event.target;
-  if (target.id === 'entrySearch') {
+  if (target.id === 'dashboardSearch') {
+    dashboardSearch = target.value;
+    const position = target.selectionStart;
+    $('view').innerHTML = renderDashboard();
+    const next = $('dashboardSearch');
+    next.focus();
+    next.setSelectionRange(position, position);
+  } else if (target.id === 'entrySearch') {
     searchQuery = target.value;
     const position = target.selectionStart;
     $('view').innerHTML = renderEntries(activeProject(), activeJournal());
@@ -877,12 +1224,16 @@ document.addEventListener('input', event => {
     next.setSelectionRange(position, position);
   } else if (target.matches('[data-staff]')) {
     updateTotalWorkers();
+    scheduleEntryAutosave();
   } else if (/^shift[123](From|To)$/.test(target.name || '')) {
     updateShiftHours(target.name);
+    scheduleEntryAutosave();
   } else if (target.id === 'printFrom') {
     printFrom = target.value;
   } else if (target.id === 'printTo') {
     printTo = target.value;
+  } else if (target.closest('#entryForm')) {
+    scheduleEntryAutosave();
   }
 });
 
@@ -896,3 +1247,4 @@ render();
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
+

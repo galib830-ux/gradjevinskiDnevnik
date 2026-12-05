@@ -3,35 +3,48 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#102c3c">
+  <meta name="theme-color" content="#ffffff">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="KST Dnevnik">
-  <meta name="description" content="KST aplikacija za vođenje građevinskog dnevnika i dnevnih listova.">
+  <meta name="apple-mobile-web-app-title" content="Smart Dnevnik">
+  <meta name="description" content="Smart Dnevnik – pregledna evidencija gradilišta, građevinskih dnevnika i dnevnih listova.">
   <link rel="manifest" href="./manifest.json">
   <link rel="apple-touch-icon" href="./icon.png">
   <link rel="icon" href="./icon.png">
   <link rel="stylesheet" href="./styles.css">
-  <title>KST Građevinski dnevnik</title>
+  <title>Smart Dnevnik</title>
 </head>
 <body>
-  <header class="app-header no-print">
-    <div class="header-inner">
-      <div class="brand" aria-label="KST Građevinski dnevnik">
-        <span class="brand-mark">KST</span>
-        <span class="brand-copy"><strong>Građevinski dnevnik</strong><small>Digitalna evidencija izvođenja radova</small></span>
+  <div class="app-layout">
+    <aside class="sidebar no-print">
+      <div class="brand" aria-label="Smart Dnevnik">
+        <span class="brand-mark" aria-hidden="true">SD</span>
+        <span class="brand-copy"><strong>Smart Dnevnik</strong><small>Građevinska evidencija</small></span>
       </div>
-      <span id="appMode" class="mode-badge">Web aplikacija</span>
-    </div>
-  </header>
+      <nav id="primaryNav" class="primary-nav" aria-label="Glavna navigacija"></nav>
+      <div class="storage-card">
+        <span class="storage-dot" aria-hidden="true"></span>
+        <div><strong>Lokalno čuvanje</strong><small>Supabase dolazi u narednoj fazi</small></div>
+      </div>
+    </aside>
 
-  <main class="app-shell">
-    <nav id="primaryNav" class="primary-nav no-print" aria-label="Glavna navigacija"></nav>
-    <section id="projectBar" class="project-bar no-print" aria-label="Aktivno gradilište"></section>
-    <div id="status" class="status-toast no-print" role="status" aria-live="polite"></div>
-    <section id="view" aria-live="polite"></section>
-  </main>
+    <div class="content-shell">
+      <header class="app-header no-print">
+        <div class="mobile-brand"><span class="brand-mark">SD</span><strong>Smart Dnevnik</strong></div>
+        <div class="header-status">
+          <span id="saveStatus" class="save-status" role="status" aria-live="polite">Sve izmene sačuvane.</span>
+          <span id="appMode" class="mode-badge">Web aplikacija</span>
+        </div>
+      </header>
+      <main class="app-shell">
+        <section id="projectBar" class="project-bar no-print" aria-label="Aktivni dnevnik"></section>
+        <div id="status" class="status-toast no-print" role="status" aria-live="polite"></div>
+        <section id="view" aria-live="polite"></section>
+      </main>
+    </div>
+  </div>
 
   <script src="./app.js" defer></script>
 </body>
 </html>
+
