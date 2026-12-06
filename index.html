@@ -8,9 +8,21 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Smart Dnevnik">
   <meta name="description" content="Smart Dnevnik – pregledna evidencija gradilišta, građevinskih dnevnika i dnevnih listova.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Smart Dnevnik">
+  <meta property="og:description" content="Pregledna evidencija gradilišta, građevinskih dnevnika i dnevnih listova.">
+  <meta property="og:url" content="https://galib830-ux.github.io/gradjevinskiDnevnik/">
+  <meta property="og:image" content="https://galib830-ux.github.io/gradjevinskiDnevnik/smart-dnevnik-share.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Smart Dnevnik">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Smart Dnevnik">
+  <meta name="twitter:description" content="Pregledna evidencija gradilišta, građevinskih dnevnika i dnevnih listova.">
+  <meta name="twitter:image" content="https://galib830-ux.github.io/gradjevinskiDnevnik/smart-dnevnik-share.png">
   <link rel="manifest" href="./manifest.json">
-  <link rel="apple-touch-icon" href="./icon.png">
-  <link rel="icon" href="./icon.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png">
   <link rel="stylesheet" href="./styles.css">
   <title>Smart Dnevnik</title>
 </head>
@@ -18,8 +30,7 @@
   <div class="app-layout">
     <aside class="sidebar no-print">
       <div class="brand" aria-label="Smart Dnevnik">
-        <span class="brand-mark" aria-hidden="true">SD</span>
-        <span class="brand-copy"><strong>Smart Dnevnik</strong><small>Građevinska evidencija</small></span>
+        <img class="brand-logo" src="./smart-dnevnik-logo.png" alt="Smart Dnevnik">
       </div>
       <nav id="primaryNav" class="primary-nav" aria-label="Glavna navigacija"></nav>
       <div class="storage-card">
@@ -30,7 +41,7 @@
 
     <div class="content-shell">
       <header class="app-header no-print">
-        <div class="mobile-brand"><span class="brand-mark">SD</span><strong>Smart Dnevnik</strong></div>
+        <div class="mobile-brand"><img class="brand-logo" src="./smart-dnevnik-logo.png" alt="Smart Dnevnik"></div>
         <div class="header-status">
           <span id="saveStatus" class="save-status" role="status" aria-live="polite">Sve izmene sačuvane.</span>
           <span id="appMode" class="mode-badge">Web aplikacija</span>

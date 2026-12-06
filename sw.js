@@ -1,5 +1,17 @@
-const CACHE = 'smart-dnevnik-faza-1-v1';
-const ASSETS = ['./', './index.html', './styles.css', './app.js', './manifest.json', './icon.png'];
+const CACHE = 'smart-dnevnik-brand-v2';
+const ASSETS = [
+  './',
+  './index.html',
+  './styles.css',
+  './app.js',
+  './manifest.json',
+  './smart-dnevnik-logo.png',
+  './smart-dnevnik-icon-192.png',
+  './smart-dnevnik-icon-512.png',
+  './apple-touch-icon.png',
+  './favicon-32.png',
+  './smart-dnevnik-share.png'
+];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
@@ -25,4 +37,3 @@ self.addEventListener('fetch', event => {
       .catch(() => caches.match(event.request).then(hit => hit || caches.match('./index.html')))
   );
 });
-

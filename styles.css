@@ -577,3 +577,16 @@ label { color: #52525b; font-size: .82rem; font-weight: 620; }
   .journal-sheet:last-child { break-after: auto; }
 }
 
+
+
+/* Smart Dnevnik official identity */
+.brand-logo {
+  display: block;
+  width: 100%;
+  max-width: 196px;
+  height: auto;
+}
+.mobile-brand .brand-logo {
+  width: clamp(118px, 34vw, 150px);
+  max-width: none;
+}
