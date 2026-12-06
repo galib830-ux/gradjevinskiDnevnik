@@ -86,6 +86,7 @@ async function open(){
  const ps=await request('/rest/v1/account_profiles?select=*',undefined,'GET');profile=ps[0];
  if(!profile?.active||(profile.expires_at&&Date.parse(profile.expires_at)<=Date.now()))throw Error('Pristup nije aktivan.');
  if(profile.must_change_password){password();return;}
+ if(!await request('/rest/v1/rpc/current_access',{}))throw Error('Sesija više nije aktivna. Prijavite se ponovo.');
  const remote=await getRemote();
  const local=JSON.parse(localStorage.getItem(key())||'null');
  cache=local?.dirty?local:{data:remote.data,revision:remote.revision,dirty:false};
