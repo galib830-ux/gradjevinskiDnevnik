@@ -1,0 +1,28 @@
+<!doctype html><html lang="sr-Latn"><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>Provera izolacije</title><body><h1>Provera izolacije</h1><p>Provera koristi postojeću prijavu. Ne prikazuje tokene niti sadržaj dnevnika.</p><button id="run">Pokreni proveru</button><pre id="result"></pre><a href="./">Nazad na aplikaciju</a><script>
+const ids=['d05bac51-fbf6-426a-a2bd-38ac01248e75','d81a4c6f-00b5-498c-9004-c827b992a878'];
+document.getElementById('run').onclick=async()=>{
+const out=document.getElementById('result');out.textContent='';const log=t=>out.textContent+=t+'\n';
+try{
+const k='smart-dnevnik-test-session-v2',s=JSON.parse(localStorage.getItem(k)||sessionStorage.getItem(k)||'null');
+if(!s||!ids.includes(s.user.id))throw Error('Prijavite jedan od dva testna naloga.');
+const base='https://kzkbzkxzhnxuxrjzzcur.supabase.co/rest/v1/',foreign=ids.find(id=>id!==s.user.id);
+const headers={apikey:'sb_publishable_wHIFlEkqBb0uFTOAxw5XLA_Eol4Epp8',Authorization:'Bearer '+s.access_token,'Content-Type':'application/json',Prefer:'return=representation'};
+async function call(path,method='GET',body){const r=await fetch(base+path,{method,headers,...(body?{body:JSON.stringify(body)}:{})});return {status:r.status,data:await r.json()};}
+const own=await call('user_workspaces?select=*');
+if(own.status!==200||own.data.length!==1||own.data[0].user_id!==s.user.id)throw Error('FAIL: čitanje sopstvenog reda.');
+log('PASS: API vraća samo sopstveni radni prostor.');
+const text=JSON.stringify(own.data[0].data),mine=s.user.id===ids[0]?'ADMIN':'UPWORK',other=mine==='ADMIN'?'UPWORK':'ADMIN';
+if(!text.includes('PODACI SAMO ZA '+mine)||text.includes('PODACI SAMO ZA '+other))throw Error('FAIL: oznake vlasnika.');
+log('PASS: trajno sačuvan sopstveni testni list; nema tuđe oznake.');
+for(const table of ['user_workspaces','companies','investors','construction_sites','journals','journal_entries']){
+ const r=await call(table+'?select=*&user_id=eq.'+foreign);
+ if(r.status!==200||r.data.length!==0)throw Error('FAIL: tuđi redovi '+table);
+ log('PASS: direktno čitanje tuđih podataka blokirano — '+table);
+}
+const patch=await call('user_workspaces?user_id=eq.'+foreign+'&revision=eq.4','PATCH',{revision:4});
+if(!((patch.status===200&&Array.isArray(patch.data)&&patch.data.length===0)||patch.status===403))throw Error('FAIL: API dozvolio izmenu tuđeg reda.');
+log('PASS: direktna izmena tuđeg radnog prostora odbijena (bez promene sadržaja).');
+log('ZAVRŠENO: '+mine);
+}catch(e){log(e.message);}
+};
+</script></body></html>
