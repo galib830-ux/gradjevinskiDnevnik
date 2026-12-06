@@ -1,6 +1,6 @@
 'use strict';
 
-const STORAGE_KEY = 'kst-gradjevinski-dnevnik-v4';
+const STORAGE_KEY = window.SmartCloud.storageKey;
 const LEGACY_KEYS = ['kst-gradjevinski-dnevnik-v3', 'kst-dnevnik-v2', 'kst-dnevnik-v1'];
 const $ = id => document.getElementById(id);
 const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 9)}`;
@@ -289,6 +289,10 @@ function normalizeState(data) {
 }
 
 function loadState() {
+  return normalizeState(window.SmartCloud.initial || {projects: []});
+}
+
+function loadLegacyStateUnused() {
   try {
     const current = localStorage.getItem(STORAGE_KEY);
     if (current) return normalizeState(JSON.parse(current));
@@ -311,7 +315,7 @@ function persist(message = 'Sačuvano na ovom uređaju.') {
   setSaveStatus('saving');
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    setSaveStatus('saved');
+    window.SmartCloud.save(state);
     if (message) setStatus(message);
     return true;
   } catch (error) {
@@ -582,8 +586,8 @@ function renderJournals() {
 
 function renderSettings() {
   return `<section class="panel"><div class="page-heading"><div><p class="eyebrow">Podešavanja</p><h1>Podešavanja aplikacije</h1><p class="muted">Osnovne informacije o trenutnoj fazi Smart Dnevnika.</p></div></div>
-    <div class="local-notice"><span class="storage-dot" aria-hidden="true"></span><div><strong>Podaci se trenutno čuvaju lokalno na ovom uređaju</strong><p>Ovo nije Supabase baza. Podaci sa telefona se ne pojavljuju automatski na računaru. Koristite rezervne kopije iz Arhive do naredne faze.</p></div></div>
-    <dl class="summary-list"><div><dt>Jezik</dt><dd>Srpski, latinica</dd></div><div><dt>Način čuvanja</dt><dd>Lokalno u pregledaču</dd></div><div><dt>Verzija</dt><dd>Smart Dnevnik – Faza 1</dd></div></dl>
+    <div class="local-notice"><span class="storage-dot" aria-hidden="true"></span><div><strong>Podaci se čuvaju u Supabase bazi</strong><p>Izmene se sinhronizuju između uređaja. Lokalna kopija čuva izmene dok veza nije dostupna. Proverite indikator čuvanja pre promene uređaja.</p></div></div>
+    <dl class="summary-list"><div><dt>Jezik</dt><dd>Srpski, latinica</dd></div><div><dt>Način čuvanja</dt><dd>Supabase i lokalna rezervna kopija</dd></div><div><dt>Verzija</dt><dd>Smart Dnevnik – Faza 2</dd></div></dl>
   </section>`;
 }
 
@@ -716,7 +720,7 @@ function journalSheet(project, journal, entry) {
 }
 
 function renderBackup() {
-  return `<section class="panel"><div class="page-heading"><div><p class="eyebrow">Sigurnost podataka</p><h1>Arhiva i rezervne kopije</h1><p class="muted">Kopija čuva firme, investitore, gradilišta, dnevnike i njihove listove.</p></div></div><div class="backup-grid"><div class="notice"><h2>Rezervna kopija</h2><p class="muted">Izvezite kopiju pre promene telefona ili brisanja podataka pregledača.</p><div class="actions"><button type="button" class="primary" data-act="exportData">Izvezi JSON</button><button type="button" data-act="chooseImport">Uvezi JSON</button><input id="importFile" type="file" accept=".json,application/json" hidden></div></div><div class="notice"><h2>Dodavanje na iPhone</h2><ol class="steps"><li>Otvorite aplikaciju u Safari-ju.</li><li>Pritisnite Deljenje.</li><li>Izaberite „Dodaj na početni ekran“.</li></ol><button type="button" data-act="requestStorage">Zaštiti lokalno čuvanje</button></div><div class="local-notice full"><span class="storage-dot" aria-hidden="true"></span><div><strong>Trenutno lokalno čuvanje</strong><p>Podaci su samo na ovom uređaju. Supabase sinhronizacija nije deo Faze 1 i biće dodata kasnije.</p></div></div><div class="notice full"><h2>Brisanje evidencije</h2><button type="button" class="danger" data-act="clearAll">Obriši sve lokalne podatke</button></div></div></section>`;
+  return `<section class="panel"><div class="page-heading"><div><p class="eyebrow">Sigurnost podataka</p><h1>Arhiva i rezervne kopije</h1><p class="muted">Kopija čuva firme, investitore, gradilišta, dnevnike i njihove listove.</p></div></div><div class="backup-grid"><div class="notice"><h2>Rezervna kopija</h2><p class="muted">Izvezite kopiju pre promene telefona ili brisanja podataka pregledača.</p><div class="actions"><button type="button" class="primary" data-act="exportData">Izvezi JSON</button><button type="button" data-act="chooseImport">Uvezi JSON</button><input id="importFile" type="file" accept=".json,application/json" hidden></div></div><div class="notice"><h2>Dodavanje na iPhone</h2><ol class="steps"><li>Otvorite aplikaciju u Safari-ju.</li><li>Pritisnite Deljenje.</li><li>Izaberite „Dodaj na početni ekran“.</li></ol><button type="button" data-act="requestStorage">Zaštiti lokalno čuvanje</button></div><div class="local-notice full"><span class="storage-dot" aria-hidden="true"></span><div><strong>Čuvanje u bazi</strong><p>Sačuvani podaci dostupni su na drugim uređajima nakon prijave. Nesinhronizovane izmene ostaju na ovom uređaju.</p></div></div><div class="notice full"><h2>Brisanje evidencije</h2><button type="button" class="danger" data-act="clearAll">Obriši evidenciju naloga</button></div></div></section>`;
 }
 
 function formObject(form) {
@@ -1066,11 +1070,11 @@ document.addEventListener('click', event => {
     if (navigator.storage?.persist) navigator.storage.persist().then(granted => setStatus(granted ? 'Odobreno je trajnije lokalno čuvanje.' : 'Redovno pravite rezervnu kopiju.'));
     else setStatus('Redovno pravite rezervnu kopiju.');
   } else if (action === 'clearAll') {
-    if (window.confirm('Obrisati sva gradilišta, sve dnevnike i sve strane sa ovog uređaja?') && window.confirm('Ova radnja se ne može poništiti bez rezervne kopije. Nastaviti?')) {
+    if (window.confirm('Obrisati sva gradilišta, sve dnevnike i sve strane iz vašeg naloga i baze?') && window.confirm('Ova radnja se ne može poništiti bez rezervne kopije. Nastaviti?')) {
       state = normalizeState({projects: []});
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      persist('Podaci naloga su obrisani.');
       go('projects');
-      setStatus('Svi lokalni podaci su obrisani.');
+      setStatus('Evidencija naloga je obrisana; proverite status sinhronizacije.');
     }
   }
 });
@@ -1242,9 +1246,16 @@ window.addEventListener('offline', () => setStatus('Aplikacija radi bez internet
 
 const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
 $('appMode').textContent = standalone ? 'Instalirana aplikacija' : 'Web aplikacija';
+window.smartReceive = data => {
+  state = normalizeState(data || {projects: []});
+  go('dashboard');
+};
+window.smartEditing = () => tab === 'new' || !!document.querySelector('#view form');
+window.smartFlush = () => flushEntryAutosave();
 render();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
+
 

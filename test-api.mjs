@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+const url='https://kzkbzkxzhnxuxrjzzcur.supabase.co';
+const key='sb_publishable_wHIFlEkqBb0uFTOAxw5XLA_Eol4Epp8';
+const password=process.env.QA_PASSWORD;
+if(!password)throw Error('Set QA_PASSWORD for the temporary test administrator');
+const results=[];
+async function call(path,body,token,method='POST'){
+ const r=await fetch(url+path,{method,headers:{apikey:key,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+ return {status:r.status,data:await r.json().catch(()=>null)};
+}
+const login=(username,p=password)=>call('/functions/v1/account-login',{username,password:p});
+const admin=(body,t)=>call('/functions/v1/account-admin',body,t);
+const check=(v,m)=>{assert.ok(v,m);results.push(m);console.log('PASS',m);};
+const a=await login('qa_phase2_admin');check(a.status===200,'username login');
+const at=a.data.session.access_token;
+for(const username of ['qa_phase2_b','qa_phase2_c']){const x=await admin({action:'create',username,password},at);check(x.status===200,'create '+username);}
+const b=await login('qa_phase2_b');const bt=b.data.session.access_token;
+let x=await call('/rest/v1/rpc/save_workspace',{expected_revision:0,payload:{projects:[]}},bt);
+check(x.status>=400,'mandatory password change blocks direct data writes');
+x=await admin({action:'change_password',current_password:password,password:password+'New'},bt);check(x.status===200,'password change');
+const bn=await login('qa_phase2_b',password+'New');const bnt=bn.data.session.access_token;
+x=await call('/rest/v1/rpc/save_workspace',{expected_revision:0,payload:{projects:[{id:'test-site'}],companies:[{id:'test-company',name:'QA'}]}},bnt);
+check(x.status===200&&x.data[0].revision===1,'persistent autosave');
+x=await call('/rest/v1/rpc/save_workspace',{expected_revision:0,payload:{projects:[]}},bnt);
+check(x.status===200&&x.data.length===0,'concurrent stale update refused');
+const b2=await login('qa_phase2_b',password+'New');
+x=await call('/rest/v1/user_workspaces?select=*',undefined,b2.data.session.access_token,'GET');
+check(x.data[0].data.projects[0].id==='test-site','second session reads saved data');
+x=await call('/rest/v1/user_workspaces?select=*',undefined,at,'GET');
+check(x.status===200&&x.data.length===0,'admin cannot read another user business data');
+x=await call('/rest/v1/user_workspaces',{user_id:a.data.session.user.id,data:{projects:[]}},bnt);
+check(x.status>=400,'owner spoofing refused');
+x=await call('/rest/v1/account_profiles?user_id=eq.'+bn.data.session.user.id,{is_admin:true},bnt,'PATCH');
+check(x.status>=400,'role escalation refused');
+x=await admin({action:'list'},bnt);check(x.status===403,'non-admin administration refused');
+x=await admin({action:'list'},at);check(x.status===200,'admin account listing');
+x=await admin({action:'reset',user_id:bn.data.session.user.id,password:password+'Reset'},at);check(x.status===200,'password reset');
+x=await admin({action:'change_password',current_password:password+'New',password:password+'Bad'},bnt);check(x.status===403,'old session invalid after reset');
+x=await admin({action:'update',user_id:bn.data.session.user.id,active:false,expires_at:null},at);check(x.status===200,'deactivation');
+x=await login('qa_phase2_b',password+'Reset');check(x.status===401,'deactivated login refused');
+x=await admin({action:'update',user_id:bn.data.session.user.id,active:true,expires_at:'2020-01-01T00:00:00Z'},at);check(x.status===200,'expiry set');
+x=await login('qa_phase2_b',password+'Reset');check(x.status===401,'expired login refused');
+x=await admin({action:'update',user_id:bn.data.session.user.id,active:true,expires_at:null},at);check(x.status===200,'reactivation');
+x=await login('qa_phase2_b',password+'Reset');check(x.status===200,'reactivated login');
+x=await call('/auth/v1/signup',{email:'qa_no_signup@example.com',password});check(x.status>=400,'public registration disabled');
+console.log(JSON.stringify({passed:results.length,results}));

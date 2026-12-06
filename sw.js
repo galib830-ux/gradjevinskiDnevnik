@@ -1,9 +1,10 @@
-const CACHE = 'smart-dnevnik-brand-v2';
+const CACHE = 'smart-dnevnik-cloud-v3';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './app.js',
+  './cloud.js',
   './manifest.json',
   './smart-dnevnik-logo.png',
   './smart-dnevnik-icon-192.png',
@@ -27,13 +28,15 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
+  if (new URL(event.request.url).origin !== self.location.origin) return;
   event.respondWith(
     fetch(event.request)
       .then(response => {
         const copy = response.clone();
-        caches.open(CACHE).then(cache => cache.put(event.request, copy));
+        if (response.ok) caches.open(CACHE).then(cache => cache.put(event.request, copy));
         return response;
       })
       .catch(() => caches.match(event.request).then(hit => hit || caches.match('./index.html')))
   );
 });
+

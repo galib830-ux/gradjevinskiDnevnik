@@ -13,10 +13,17 @@ Deno.serve(async req=>{
  const token=req.headers.get("Authorization")?.replace(/^Bearer /i,"")||"";
  const {data:{user},error}=await db.auth.getUser(token);
  if(error||!user)return reply({error:"Prijava je obavezna."},401);
+ const scoped=createClient(url,key,{global:{headers:{Authorization:"Bearer "+token}},auth:{persistSession:false,autoRefreshToken:false}});
+ const {data:allowed,error:ae}=await scoped.rpc("current_access");
+ if(ae||!allowed)return reply({error:"Sesija više nije aktivna. Prijavite se ponovo."},403);
  const {data:p}=await db.from("account_profiles").select("*").eq("user_id",user.id).single();
  if(!valid(p))return reply({error:"Pristup nije aktivan."},403);
  if(body.action==="change_password"){
  if(typeof body.password!=="string"||body.password.length<12)return reply({error:"Lozinka mora imati najmanje 12 znakova."},400);
+ const check=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+ const {data:verified,error:ve}=await check.auth.signInWithPassword({email:user.email!,password:String(body.current_password||"")});
+ if(ve||!verified.user||verified.user.id!==user.id)return reply({error:"Trenutna lozinka nije ispravna."},403);
+ await check.auth.signOut();
  const {error:e}=await db.auth.admin.updateUserById(user.id,{password:body.password});
  if(e)throw e;
  const {error:pe}=await db.from("account_profiles").update({must_change_password:false}).eq("user_id",user.id);
@@ -46,12 +53,13 @@ Deno.serve(async req=>{
  if(body.action==="reset"){
  if(typeof body.password!=="string"||body.password.length<12)return reply({error:"Lozinka mora imati najmanje 12 znakova."},400);
  // Block data access before resetting credentials; all RLS policies read this flag.
- const {error:pe}=await db.from("account_profiles").update({must_change_password:true}).eq("user_id",target.user_id);if(pe)throw pe;
+ const {error:pe}=await db.from("account_profiles").update({must_change_password:true,access_after:new Date().toISOString()}).eq("user_id",target.user_id);if(pe)throw pe;
  const {error:e}=await db.auth.admin.updateUserById(target.user_id,{password:body.password});if(e)throw e;
  } else {
  if(typeof body.active!=="boolean")return reply({error:"Neispravan status."},400);
- const {error:e}=await db.from("account_profiles").update({active:body.active,expires_at:body.expires_at?new Date(body.expires_at).toISOString():null}).eq("user_id",target.user_id);if(e)throw e;
+ const {error:e}=await db.from("account_profiles").update({active:body.active,expires_at:body.expires_at?new Date(body.expires_at).toISOString():null,...(!body.active?{access_after:new Date().toISOString()}:{})}).eq("user_id",target.user_id);if(e)throw e;
  }
  return reply({ok:true});
  }catch{return reply({error:"Operacija nije uspela. Proverite podatke i pokušajte ponovo."},400);}
 });
+
