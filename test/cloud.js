@@ -28,7 +28,7 @@ const admin=body=>request('/functions/v1/account-admin',body);
 function login(message=''){
  layout.hidden=true;gate.hidden=false;
  gate.innerHTML='<img class="brand-logo" src="./smart-dnevnik-logo.png" alt="Smart Dnevnik"><h1>Prijava</h1><p><a href="../reset.html">Zaboravljena lozinka?</a></p><p>Testna verzija · Koristite postojeći nalog. Podaci se čuvaju u vašoj Supabase bazi.</p><form id="cloudLogin"><label>E-mail<input name="email" type="email" autocomplete="username" required></label><label>Lozinka<input name="password" type="password" autocomplete="current-password" required></label><label class="remember"><input type="checkbox" name="remember"> Zapamti me</label><button class="primary">Prijavi se</button></form><p role="alert" id="authError">'+escape(message)+'</p>';
- document.getElementById('cloudLogin').onsubmit=async e=>{e.preventDefault();const f=e.target;const b=f.querySelector('button');b.disabled=true;try{const d=await request('/auth/v1/token?grant_type=password',{email:f.email.value.trim(),password:f.password.value},'POST',false);remember({...d,expires_at:d.expires_at||Math.floor(Date.now()/1000)+d.expires_in},f.remember.checked);await open();}catch(err){document.getElementById('authError').textContent=err.message;}finally{b.disabled=false;}};
+ document.getElementById('cloudLogin').onsubmit=async e=>{e.preventDefault();const f=e.target;const b=f.querySelector('button.primary');b.disabled=true;try{const d=await request('/auth/v1/token?grant_type=password',{email:f.email.value.trim(),password:f.password.value},'POST',false);remember({...d,expires_at:d.expires_at||Math.floor(Date.now()/1000)+d.expires_in},f.remember.checked);await open();}catch(err){document.getElementById('authError').textContent=err.message;}finally{b.disabled=false;}};
 }
 function password(){
  gate.hidden=false;layout.hidden=true;
@@ -109,21 +109,37 @@ function toolbar(){
 async function showAdmin(){
  window.smartFlush?.();
  let el=document.getElementById('adminPanel');if(el){el.remove();return;}
- el=document.createElement('section');el.id='adminPanel';el.className='panel no-print';document.querySelector('.app-shell').prepend(el);
- async function refresh(){
- const d=await admin({action:'list'});
- el.innerHTML='<h2>Korisnici</h2><form id="createAccount" class="grid"><label>Korisničko ime<input name="username" pattern="[a-z0-9_]{3,32}" required></label><label>Privremena lozinka<input name="password" type="password" minlength="12" required autocomplete="new-password"></label><label>Pristup važi do<input name="expires" type="date"></label><button class="primary">Kreiraj korisnika</button></form><p id="adminMessage" role="status"></p><div class="list">'+d.users.map(u=>'<div class="list-item"><div><strong>'+escape(u.username)+'</strong><p>'+ (u.active?'Aktivan':'Deaktiviran')+' · '+escape(u.expires_at?new Date(u.expires_at).toLocaleDateString('sr-Latn-RS'):'Bez isteka')+'</p></div>'+(u.is_admin?'<span>Administrator</span>':'<div class="list-actions"><button data-user="'+u.user_id+'" data-active="'+u.active+'">Aktiviraj / deaktiviraj</button><button data-expiry="'+u.user_id+'">Datum isteka</button><button data-reset="'+u.user_id+'">Resetuj lozinku</button></div>')+'</div>').join('')+'</div>';
+ el=document.createElement('section');el.id='adminPanel';el.className='panel admin-panel no-print';document.querySelector('.app-shell').prepend(el);
+ const stamp=s=>s?new Date(s).toLocaleString('sr-Latn-RS'):'—';
  const expiry=s=>s?new Date(s+'T23:59:59').toISOString():null;
- document.getElementById('createAccount').onsubmit=async e=>{e.preventDefault();const f=e.target;try{await admin({action:'create',username:f.username.value,password:f.password.value,expires_at:expiry(f.expires.value)});await refresh();document.getElementById('adminMessage').textContent='Korisnik je kreiran. Privremenu lozinku mu dostavite bezbedno.';}catch(e){document.getElementById('adminMessage').textContent=e.message;}};
- el.querySelectorAll('[data-user],[data-expiry],[data-reset]').forEach(b=>b.onclick=async()=>{try{
- const id=b.dataset.user||b.dataset.expiry||b.dataset.reset;const u=d.users.find(x=>x.user_id===id);
- if(b.dataset.reset){const pass=prompt('Nova privremena lozinka (najmanje 12 znakova):');if(!pass)return;await admin({action:'reset',user_id:id,password:pass});}
- else if(b.dataset.expiry){const date=prompt('Datum isteka YYYY-MM-DD; prazno znači bez isteka:',u.expires_at?.slice(0,10)||'');if(date===null)return;await admin({action:'update',user_id:id,active:u.active,expires_at:expiry(date)});}
- else await admin({action:'update',user_id:id,active:!u.active,expires_at:u.expires_at});
- await refresh();
- }catch(e){document.getElementById('adminMessage').textContent=e.message;}});
+ async function refresh(notice=''){
+ const d=await admin({action:'list'});
+ el.innerHTML='<h2>Upravljanje korisnicima</h2><p class="muted">Pristup aplikaciji, status naloga i lozinke.</p><form id="createAccount" class="account-grid"><label>Ime i prezime<input name="full_name" maxlength="120" autocomplete="name" required></label><label>Email<input name="email" type="email" autocomplete="email" required></label><label>Lozinka<input name="password" type="password" minlength="12" required autocomplete="new-password"></label><label>Potvrda lozinke<input name="confirmation" type="password" minlength="12" required autocomplete="new-password"></label><label>Pristup važi do<input name="expires" type="date"></label><button class="primary">Kreiraj korisnika</button></form><p id="adminMessage" role="status">'+escape(notice)+'</p><div class="users-table-wrap"><table class="users-table"><thead><tr><th>Korisnik</th><th>Kreiran</th><th>Poslednja prijava</th><th>Status / istek</th><th>Radnje</th></tr></thead><tbody>'+d.users.map(u=>'<tr><td><strong>'+escape(u.full_name||u.username)+'</strong><small>'+escape(u.email)+'</small></td><td>'+stamp(u.created_at)+'</td><td>'+stamp(u.last_sign_in_at)+'</td><td><span class="account-badge">'+(u.is_admin?'Administrator':!u.active?'Suspendovan':u.expires_at&&Date.parse(u.expires_at)<=Date.now()?'Istekao':'Aktivan')+'</span><small>'+stamp(u.expires_at)+'</small></td><td>'+(u.is_admin?'<small>Zaštićen nalog</small>':'<div class="user-actions"><button data-action="toggle" data-id="'+u.user_id+'">'+(u.active?'Suspenduj':'Aktiviraj')+'</button><button data-action="expiry" data-id="'+u.user_id+'">Rok pristupa</button><button data-action="reset" data-id="'+u.user_id+'">Nova lozinka</button><button class="danger" data-action="delete" data-id="'+u.user_id+'">Obriši</button></div>')+'</td></tr>').join('')+'</tbody></table></div>';
+ document.getElementById('createAccount').onsubmit=async e=>{e.preventDefault();const f=e.target,b=f.querySelector('button[type="submit"],button.primary');if(f.password.value!==f.confirmation.value){document.getElementById('adminMessage').textContent='Lozinke se ne poklapaju.';return;}b.disabled=true;try{await admin({action:'create',full_name:f.full_name.value,email:f.email.value,password:f.password.value,confirmation:f.confirmation.value,expires_at:expiry(f.expires.value)});await refresh('Korisnik je uspešno kreiran i aktivan. Pri prvoj prijavi menja privremenu lozinku.');}catch(e){document.getElementById('adminMessage').textContent=e.message;b.disabled=false;}};
+ el.querySelectorAll('[data-action]').forEach(b=>b.onclick=async()=>{
+ const u=d.users.find(x=>x.user_id===b.dataset.id),action=b.dataset.action;
+ try{
+ if(action==='reset'){passwordDialog(u,async values=>{await admin({action:'reset',user_id:u.user_id,...values});await refresh('Nova privremena lozinka je postavljena.');});return;}
+ if(action==='delete'){
+ if(!confirm('Trajno obrisati nalog '+u.email+' i sve njegove podatke? Ova radnja se ne može poništiti.'))return;
+ const email=prompt('Druga potvrda: upišite tačan email korisnika za trajno brisanje:');if(email!==u.email){document.getElementById('adminMessage').textContent='Brisanje je otkazano.';return;}
+ await admin({action:'delete',user_id:u.user_id,confirm_delete:true,confirm_email:email});
+ await refresh('Korisnik i njegovi podaci su trajno obrisani.');return;
+ }
+ let expires=u.expires_at;
+ if(action==='expiry'){const date=prompt('Datum isteka YYYY-MM-DD; prazno znači bez isteka:',expires?.slice(0,10)||'');if(date===null)return;if(date&&!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('Unesite datum YYYY-MM-DD.');expires=expiry(date);}
+ await admin({action:'update',user_id:u.user_id,active:action==='toggle'?!u.active:u.active,expires_at:expires});
+ await refresh('Pristup korisnika je ažuriran.');
+ }catch(e){document.getElementById('adminMessage').textContent=e.message;}
+ });
  }
  try{await refresh();}catch(e){el.textContent=e.message;}
+}
+function passwordDialog(user,save){
+ const dialog=document.createElement('dialog');dialog.className='password-dialog';
+ dialog.innerHTML='<h2>Nova privremena lozinka</h2><p>'+escape(user.email)+'</p><form><label>Lozinka<input name="password" type="password" minlength="12" autocomplete="new-password" required></label><label>Potvrda lozinke<input name="confirmation" type="password" minlength="12" autocomplete="new-password" required></label><p role="alert"></p><div class="actions"><button type="button" class="cancel">Otkaži</button><button class="primary">Postavi lozinku</button></div></form>';
+ document.body.append(dialog);dialog.showModal();dialog.querySelector('.cancel').onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();
+ dialog.querySelector('form').onsubmit=async e=>{e.preventDefault();const f=e.target,b=f.querySelector('.primary');if(f.password.value!==f.confirmation.value){f.querySelector('[role="alert"]').textContent='Lozinke se ne poklapaju.';return;}b.disabled=true;try{await save({password:f.password.value,confirmation:f.confirmation.value});dialog.close();}catch(e){f.querySelector('[role="alert"]').textContent=e.message;b.disabled=false;}};
 }
 setInterval(()=>{if(started&&!document.hidden)void sync();},5000);
 window.addEventListener('online',()=>void sync());
