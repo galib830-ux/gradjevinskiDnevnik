@@ -21,14 +21,14 @@ async function request(path,body,method='POST',auth=true){
  }
  const r=await fetch(URL+path,{method,headers:{apikey:KEY,'Content-Type':'application/json',...(auth&&session?{Authorization:'Bearer '+session.access_token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
  const data=await r.json().catch(()=>null);
- if(!r.ok)throw Error(data?.error||data?.message||'Veza sa bazom nije dostupna.');
+ if(!r.ok)throw Error(data?.error_description||data?.msg||data?.message||data?.error||'Veza sa bazom nije dostupna.');
  return data;
 }
 const admin=body=>request('/functions/v1/account-admin',body);
 function login(message=''){
  layout.hidden=true;gate.hidden=false;
- gate.innerHTML='<img class="brand-logo" src="./smart-dnevnik-logo.png" alt="Smart Dnevnik"><h1>Prijava</h1><p><a href="../reset.html">Zaboravljena lozinka?</a></p><p>Testna verzija · Koristite postojeći nalog. Podaci se čuvaju u vašoj Supabase bazi.</p><form id="cloudLogin"><label>Korisničko ime<input name="username" autocomplete="username" required></label><label>Lozinka<input name="password" type="password" autocomplete="current-password" required></label><label class="remember"><input type="checkbox" name="remember"> Zapamti me</label><button class="primary">Prijavi se</button></form><p role="alert" id="authError">'+escape(message)+'</p>';
- document.getElementById('cloudLogin').onsubmit=async e=>{e.preventDefault();const f=e.target;const b=f.querySelector('button');b.disabled=true;try{const d=await request('/functions/v1/account-login',{username:f.username.value,password:f.password.value},'POST',false);remember(d.session,f.remember.checked);profile=d.profile;await open();}catch(err){document.getElementById('authError').textContent=err.message;}finally{b.disabled=false;}};
+ gate.innerHTML='<img class="brand-logo" src="./smart-dnevnik-logo.png" alt="Smart Dnevnik"><h1>Prijava</h1><p><a href="../reset.html">Zaboravljena lozinka?</a></p><p>Testna verzija · Koristite postojeći nalog. Podaci se čuvaju u vašoj Supabase bazi.</p><form id="cloudLogin"><label>E-mail<input name="email" type="email" autocomplete="username" required></label><label>Lozinka<input name="password" type="password" autocomplete="current-password" required></label><label class="remember"><input type="checkbox" name="remember"> Zapamti me</label><button class="primary">Prijavi se</button></form><p role="alert" id="authError">'+escape(message)+'</p>';
+ document.getElementById('cloudLogin').onsubmit=async e=>{e.preventDefault();const f=e.target;const b=f.querySelector('button');b.disabled=true;try{const d=await request('/auth/v1/token?grant_type=password',{email:f.email.value.trim(),password:f.password.value},'POST',false);remember({...d,expires_at:d.expires_at||Math.floor(Date.now()/1000)+d.expires_in},f.remember.checked);await open();}catch(err){document.getElementById('authError').textContent=err.message;}finally{b.disabled=false;}};
 }
 function password(){
  gate.hidden=false;layout.hidden=true;
