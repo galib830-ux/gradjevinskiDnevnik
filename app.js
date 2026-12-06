@@ -1248,7 +1248,10 @@ const standalone = window.matchMedia('(display-mode: standalone)').matches || wi
 $('appMode').textContent = standalone ? 'Instalirana aplikacija' : 'Web aplikacija';
 window.smartReceive = data => {
   state = normalizeState(data || {projects: []});
-  go('dashboard');
+  tab = 'dashboard';
+  companyDraft = investorDraft = projectDraft = journalDraft = entryDraft = null;
+  editingEntryId = null;
+  render();
 };
 window.smartEditing = () => tab === 'new' || !!document.querySelector('#view form');
 window.smartFlush = () => flushEntryAutosave();
