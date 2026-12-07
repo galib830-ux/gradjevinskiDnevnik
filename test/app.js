@@ -846,14 +846,16 @@ async function exportDiaryPdf(project,journal,scope,mode,explicitRange=null) {
  const stage=document.createElement('div');stage.style.cssText='position:fixed;left:-12000px;top:0;width:1123px;background:white;pointer-events:none;';document.body.append(stage);
  try {
  const pdf=new window.jspdf.jsPDF({orientation:'landscape',unit:'mm',format:'a4',compress:true});
- for(let i=0;i<entries.length;i++){
- setStatus('Priprema PDF-a: '+(i+1)+' / '+entries.length);
- stage.innerHTML=journalSheet(project,journal,entries[i]);
+ const pages=(scope==='all'?[null,...entries]:entries);
+ for(let i=0;i<pages.length;i++){
+ setStatus('Priprema PDF-a: '+(i+1)+' / '+pages.length);
+ stage.innerHTML=pages[i] ? journalSheet(project,journal,pages[i]) : journalCover(project,journal);
  const sheet=stage.firstElementChild;sheet.style.margin='0';
  await document.fonts?.ready;
+ await Promise.all(Array.from(sheet.querySelectorAll('img')).map(img=>img.decode?.().catch(()=>{})||Promise.resolve()));
  const canvas=await window.html2canvas(sheet,{scale:2,backgroundColor:'#ffffff',logging:false,windowWidth:1400});
  const height=canvas.height*281.6/canvas.width;
- if(height>178)throw new Error('List '+entries[i].number+' je predugačak za A4. Koristite štampu ili skratite sadržaj.');
+ if(height>178)throw new Error((pages[i]?'List '+pages[i].number:'Naslovna strana')+' je predugačak za A4. Koristite štampu ili skratite sadržaj.');
  if(i)pdf.addPage('a4','landscape');
  pdf.addImage(canvas,'PNG',7.7,25,281.6,height,undefined,'FAST');canvas.width=canvas.height=1;
  }
@@ -903,7 +905,7 @@ function renderPrint(project, journal) {
   const selected = sampleMode || printMode === 'all' ? allEntries : allEntries.filter(entry => entry.number >= Number(printFrom) && entry.number <= Number(printTo));
   return `<section class="panel print-controls no-print"><div class="page-heading"><div><p class="eyebrow">${sampleMode ? 'Vizuelni primer prema obrascu' : `${esc(project.name)} · ${esc(journal.title)}`}</p><h1>Štampa građevinskog dnevnika</h1><p class="muted">Svaka sačuvana strana izlazi kao poseban horizontalni A4 list. Možete štampati ceo dnevnik ili samo raspon strana.</p></div></div>
     ${sampleMode ? `<div class="notice"><strong>Ovo je samo primer izgleda.</strong> Ne ulazi u vašu evidenciju.</div><div class="actions"><button type="button" class="primary" data-act="printShown">Štampaj primer</button>${journal ? '<button type="button" data-act="hideSamplePdf">Vrati moj dnevnik</button>' : '<button type="button" data-act="addProject">Dodaj gradilište</button>'}</div>` : `<div class="print-options"><div class="print-option"><h2>Ceo dnevnik</h2><p class="muted">Sve sačuvane strane ovog dnevnika, redom.</p><button type="button" class="primary" data-act="printJournal"${allEntries.length ? '' : ' disabled'}>Štampaj ceo dnevnik</button><div class="actions">${pdfButtons("all",allEntries.length)}</div></div><div class="print-option"><h2>Strane od–do</h2><div class="range-row"><label><span>Od strane</span><input id="printFrom" type="number" min="${firstNumber}" max="${lastNumber}" value="${esc(printFrom)}"></label><label><span>Do strane</span><input id="printTo" type="number" min="${firstNumber}" max="${lastNumber}" value="${esc(printTo)}"></label></div><div class="actions"><button type="button" data-act="previewRange"${allEntries.length ? '' : ' disabled'}>Prikaži raspon</button><button type="button" class="primary" data-act="printRange"${allEntries.length ? '' : ' disabled'}>Štampaj strane od–do</button>${pdfButtons("range",allEntries.length)}</div></div></div><div class="actions"><button type="button" data-act="showSamplePdf">Pogledaj primer obrasca</button><button type="button" data-go="entries">Nazad na strane</button></div>`}
-  </section>${selected.length ? `<div class="print-preview-label no-print">Prikazano: ${sampleMode ? 'primer jedne strane' : printMode === 'all' ? `ceo dnevnik (${selected.length} strana)` : `strane ${printFrom}–${printTo} (${selected.length})`}</div>${selected.map(entry => journalSheet(currentProject, currentJournal, entry)).join('')}` : '<section class="panel no-print"><div class="empty">Nema sačuvanih strana u izabranom rasponu.</div></section>'}`;
+  </section>${selected.length ? `<div class="print-preview-label no-print">Prikazano: ${sampleMode ? 'primer jedne strane' : printMode === 'all' ? `ceo dnevnik (${selected.length} strana)` : `strane ${printFrom}–${printTo} (${selected.length})`}</div>${!sampleMode && printMode === 'all' ? journalCover(currentProject,currentJournal) : ''}${selected.map(entry => journalSheet(currentProject, currentJournal, entry)).join('')}` : '<section class="panel no-print"><div class="empty">Nema sačuvanih strana u izabranom rasponu.</div></section>'}`;
 }
 
 function weatherRow(entry, index) {
@@ -918,6 +920,12 @@ function shiftRow(entry, index) {
   return `<div class="shift-line"><b>${label} smena</b><span>od ${esc(entry[`shift${index}From`] || '—')}</span><span>do ${esc(entry[`shift${index}To`] || '—')}</span><span>${esc(entry[`shift${index}Hours`] || '—')} čas.</span></div>`;
 }
 
+function journalCover(project,journal){
+ const investor=projectInvestor(project),company=projectCompany(project);
+ const field=(label,value)=>`<div class="cover-field"><b>${esc(label)}</b><span>${esc(value||'')}</span></div>`;
+ const sketch=`<svg class="cover-sketch" viewBox="0 0 320 132" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="#999" stroke-width=".65" aria-hidden="true"><g opacity=".8"><path d="M4 101L104 125 242 95 315 119M4 109l96 20 142-30M8 75l89 22 135-38-89-22zM8 75v28m89-6v27m135-65v36M8 49l89 22 135-38-89-22zM8 49v26m89-4v26m135-64v26M8 46l89 22 135-38M23 39v61m23-55v62m25-55v62m26-61v71m28-81v72m27-80v73m27-80v73m27-81v75m26-81v76M13 54l83 21 135-38M13 79l83 21 135-38M18 37v-9m27 14V30m26 19V37m26 18V43m28 3V34m27 5V27m27 5V20m27 5V13"/><path d="M115 116V8l-5-7-5 7v111M105 8h10m-10 9 10 10-10 10 10 10-10 10 10 10-10 10 10 10-10 10 10 10M51 22L110 1 264 25 51 25zM51 25l12-6 12 6 12-6 12 6 12-6 12 6 12-6 12 6 12-6 12 6 12-6 12 6 12-6 12 6 12-6 12 6 12-6 12 6M235 25v21m-3 0q0 6 5 3v-3"/><ellipse cx="54" cy="111" rx="12" ry="15"/><ellipse cx="54" cy="111" rx="9" ry="12"/><path d="M50 96L25 89Q12 90 12 104t13 16l27 6M60 96l22 5"/><ellipse cx="82" cy="117" rx="10" ry="13"/><ellipse cx="82" cy="117" rx="7" ry="10"/><path d="M79 104l-15-5M79 130l-14-5M0 127l25-4m73 5 34-7m15 5 42-10m15 8 40-12"/></g></svg>`;
+ return `<article class="journal-sheet original-sheet diary-cover"><div class="cover-frame"><div class="cover-top">${sketch}<img class="cover-brand" src="./smart-dnevnik-logo.png" alt="Smart Dnevnik"><div class="cover-top-rule"></div></div><div class="cover-heading"><h1>GRAĐEVINSKI DNEVNIK</h1><div><i>${esc(journal.trade||journal.title||'')}</i></div></div><div class="cover-grid">${field('Izvođač',journal.contractor||company?.name)}${field('Investitor',journal.investorName??investor?.name??project.investor)}${field('Odgovorni izvođač',journal.responsible)}${field('Nadzorni organ',journal.supervision)}${field('Objekat',project.name)}${field('Mesto',project.location)}${field('Početak radova','')}${field('Završetak radova','')}</div><div class="cover-bottom-rule"></div></div></article>`;
+}
 function journalSheet(project,journal,entry) {
  const investor=projectInvestor(project),company=projectCompany(project);
  const blank=v=>esc(v??'');
