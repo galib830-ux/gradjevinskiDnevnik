@@ -644,7 +644,7 @@ const HELP_TOPICS=[
  ['Pomoć i prijava problema','Obratite se administratoru naloga. Navedite uređaj, pregledač, korake koji izazivaju problem i vreme pojave. Ne šaljite lozinku ili poverljive podatke.']
 ];
 let helpQuery='';
-function renderHelp(){const q=helpQuery.trim().toLocaleLowerCase('sr-Latn');return `<section class="panel help-panel"><div class="page-heading"><div><h1>Kako vam možemo pomoći?</h1><p class="muted">Uputstva za Smart Dnevnik</p></div><button data-go="settings" type="button">Nazad</button></div><input id="helpSearch" type="search" placeholder="Pretražite uputstva…" value="${esc(helpQuery)}"><div class="help-hero"><h2>Prvi koraci</h2><p>Naučite osnovne funkcije kroz 6 koraka.</p><button type="button" class="primary" data-act="startTutorial">Započni tutorijal</button></div><div id="helpResults">${helpArticles(q)}</div><button type="button" data-act="showNews">Šta je novo?</button></section>`;}
+function renderHelp(){const q=helpQuery.trim().toLocaleLowerCase('sr-Latn');return `<section class="panel help-panel"><div class="page-heading"><div><h1>Kako vam možemo pomoći?</h1><p class="muted">Uputstva za Smart Dnevnik</p></div><button data-go="settings" type="button">Nazad</button></div><input id="helpSearch" type="search" placeholder="Pretražite uputstva…" value="${esc(helpQuery)}"><div class="help-hero"><h2>Prvi koraci</h2><p>Naučite osnovne funkcije kroz 6 koraka.</p><button type="button" class="primary" data-act="startTutorial">Započni tutorijal</button></div><div id="helpResults">${helpArticles(q)}</div><button type="button" data-act="showNews">Šta je novo?</button> <button type="button" data-act="supportSubmit">Prijavi problem</button></section>`;}
 function helpArticles(q){return HELP_TOPICS.filter(x=>x.join(' ').toLocaleLowerCase('sr-Latn').includes(q)).map(([title,body])=>`<details class="settings-group"><summary><strong>${esc(title)}</strong><span>›</span></summary><div class="settings-content"><p>${esc(body)}</p></div></details>`).join('')||'<p>Nema rezultata.</p>';}
 function showTutorial(){
  if(document.getElementById('smartTutorial'))return;
@@ -1205,6 +1205,7 @@ document.addEventListener('click', event => {
   const project = activeProject();
   const journal = activeJournal();
 
+  if(action==='supportSubmit'){window.smartSupport?.();return;}
   if(action==='startTutorial'){showTutorial();return;}
   if(action==='showNews'){showNews();return;}
   if(action==='restoreTrash'){restoreTrash(id);return;}
