@@ -487,7 +487,7 @@ function renderNavigation() {
     ['backup', 'Arhiva'], ['master', 'Matični podaci'], ['settings', 'Podešavanja']
   ];
   const activeTab = ['entries', 'new', 'print'].includes(tab) ? 'journals' : ['companies','investors','projects'].includes(tab) ? 'master' : tab;
-  $('primaryNav').innerHTML = '<button type="button" data-act="addJournal" class="nav-new"><span aria-hidden="true">●</span><span>Novi dnevnik</span></button>' +
+  $('primaryNav').innerHTML = '<button type="button" data-act="quickNewJournal" class="nav-new"><span aria-hidden="true">●</span><span>Novi dnevnik</span></button>' +
     items.map(([key, label]) => `<button type="button" data-go="${key}" class="${activeTab === key ? 'active' : ''}">${navIcon(key==='master'?'companies':key)}<span>${label}</span></button>`).join('') +
     (window.SmartCloud.profile?.is_admin ? '<button type="button" data-account="accountAdmin">'+navIcon('investors')+'<span>Upravljanje korisnicima</span></button>' : '') +
     '<button type="button" data-account="accountLogout"><span class="nav-icon" aria-hidden="true">↪</span><span>Odjavi se</span></button>';
