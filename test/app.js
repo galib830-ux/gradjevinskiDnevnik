@@ -518,44 +518,33 @@ function renderNoContext() {
 }
 
 function journalActivity(journal) {
-  return orderedEntries(journal).at(-1)?.date || journal.updatedAt || journal.start || '';
+  return [journal.lastUsedAt, journal.updatedAt, journal.start].filter(Boolean).sort().at(-1) || '';
 }
 
 function renderDashboard() {
-  const company = activeCompany();
-  const companyId = company?.id || '';
-  const projects = state.projects.filter(project => project.companyId === companyId);
-  const journals = allJournals(companyId);
+  // state is supplied by the signed-in user's SmartCloud workspace.
+  const projects = state.projects;
+  const journals = allJournals();
   const query = dashboardSearch.trim().toLocaleLowerCase('sr-Latn');
   const recent = [...journals]
-    .filter(({project, journal}) => !query || [journal.title, journal.trade, journal.contract, project.name, project.investor].join(' ').toLocaleLowerCase('sr-Latn').includes(query))
+    .filter(({project, journal}) => !query || [journal.title, journal.trade, journal.contract, project.name, project.investor, projectCompany(project)?.name].join(' ').toLocaleLowerCase('sr-Latn').includes(query))
     .sort((a, b) => journalActivity(b.journal).localeCompare(journalActivity(a.journal)))
     .slice(0, 6);
-  const activeProjects = projects.filter(project => project.status !== 'finished').length;
-  const activeJournals = journals.filter(({journal}) => journal.status !== 'finished').length;
-  const finishedJournals = journals.filter(({journal}) => journal.status === 'finished').length;
-  const totalEntries = journals.reduce((sum, {journal}) => sum + journal.entries.length, 0);
-  const journal = activeJournal();
-  return `<div class="page-heading"><div><p class="eyebrow">Pregled poslovanja</p><h1>Radna površina</h1><p class="muted">Brz pregled gradilišta i građevinskih dnevnika za izabranu firmu.</p></div></div>
-    <section class="dashboard-toolbar panel">
-      <label><span>Pretraga dnevnika</span><input id="dashboardSearch" type="search" value="${esc(dashboardSearch)}" placeholder="Naziv, radovi, ugovor ili gradilište"></label>
-      <label><span>Aktivna firma</span><select id="activeCompanySelect">${state.companies.map(item => `<option value="${item.id}"${item.id === companyId ? ' selected' : ''}>${esc(item.name)}</option>`).join('')}</select></label>
-      <button type="button" class="primary" data-act="quickNewJournal">Novi dnevnik</button>
-    </section>
-    <section class="stats-grid">
-      <div class="stat-card"><small>Aktivna gradilišta</small><strong>${activeProjects}</strong></div>
-      <div class="stat-card"><small>Aktivni dnevnici</small><strong>${activeJournals}</strong></div>
-      <div class="stat-card"><small>Završeni dnevnici</small><strong>${finishedJournals}</strong></div>
-      <div class="stat-card"><small>Ukupno popunjenih listova</small><strong>${totalEntries}</strong></div>
-    </section>
-    <section class="dashboard-grid">
-      <div class="panel"><div class="page-heading"><div><h2>Poslednje korišćeni dnevnici</h2><p class="muted">Najskorije vođeni dnevnici izabrane firme.</p></div><button type="button" data-go="journals">Svi dnevnici</button></div>
-        ${recent.length ? `<div class="journal-list">${recent.map(({project, journal}) => journalCard(project, journal)).join('')}</div>` : '<div class="empty">Nema dnevnika koji odgovaraju pretrazi.</div>'}
-      </div>
-      <aside class="panel"><h2>Aktivni dnevnik</h2>
-        ${journal ? `<dl class="summary-list"><div><dt>Dnevnik</dt><dd>${esc(journal.title)}</dd></div><div><dt>Gradilište</dt><dd>${esc(activeProject()?.name || '—')}</dd></div><div><dt>Radovi</dt><dd>${esc(journal.trade)}</dd></div><div><dt>Ugovor</dt><dd>${esc(journal.contract || '—')}</dd></div><div><dt>Sledeći list</dt><dd>${nextNumber(journal)}</dd></div></dl><div class="quick-actions"><button type="button" class="primary" data-go="new">Novi list</button><button type="button" data-go="entries">Otvori dnevnik</button></div>` : '<div class="empty small-empty">Još nema aktivnog dnevnika.</div>'}
-      </aside>
-    </section>`;
+  const activeCount = journals.filter(({journal}) => journal.status !== 'finished').length;
+  const archivedCount = journals.length - activeCount;
+  const pages = journals.reduce((sum, {journal}) => sum + journal.entries.length, 0);
+  const stats = [
+    ['Aktivni dnevnici', activeCount, 'journals'],
+    ['Broj objekata', projects.length, 'projects'],
+    ['Ukupan broj popunjenih listova', pages, 'journals'],
+    ['Arhivirani dnevnici', archivedCount, 'backup']
+  ];
+  return `<div class="smart-dashboard"><div class="page-heading"><div><p class="eyebrow">Pregled vašeg naloga</p><h1>Radna površina</h1><p class="muted">Svi vaši izvođači, objekti i dnevnici na jednom mestu.</p></div><button type="button" class="primary" data-act="quickNewJournal">Novi dnevnik</button></div>
+    <section class="stats-grid" aria-label="Statistika naloga">${stats.map(([label,value,icon]) => `<article class="stat-card"><div class="stat-label"><small>${label}</small>${navIcon(icon)}</div><strong>${value}</strong></article>`).join('')}</section>
+    <section class="panel recent-diaries"><div class="page-heading"><div><h2>Poslednje korišćeni dnevnici</h2><p class="muted">Nastavite tamo gde ste stali.</p></div><button type="button" data-go="journals">Svi dnevnici</button></div>
+    <div class="dashboard-toolbar"><label><span>Pretraga dnevnika</span><input id="dashboardSearch" type="search" value="${esc(dashboardSearch)}" placeholder="Naziv, izvođač, objekat ili ugovor"></label><label><span>Aktivna firma za novi dnevnik</span><select id="activeCompanySelect">${state.companies.map(item => `<option value="${esc(item.id)}"${item.id === state.activeCompanyId ? ' selected' : ''}>${esc(item.name)}</option>`).join('')}</select></label></div>
+    ${recent.length ? `<div class="recent-list">${recent.map(({project,journal})=>`<article class="recent-row"><div class="recent-icon">${navIcon('journals')}</div><div class="recent-info"><h3>${esc(journal.title)}</h3><p>${esc(projectCompany(project)?.name || '—')} · ${esc(project.name)}</p><small>${esc(journal.trade || '—')} · Ugovor: ${esc(journal.contract || '—')} · ${journal.entries.length} listova</small></div><div class="recent-meta"><span class="status-badge ${journal.status === 'finished' ? 'finished' : ''}">${journal.status === 'finished' ? 'Arhiviran' : 'Aktivan'}</span><small>${formatDate(journalActivity(journal).slice(0,10))}</small></div><button type="button" class="${journal.status === 'finished' ? '' : 'primary'}" data-act="${journal.status === 'finished' ? 'openJournal' : 'continueDiary'}" data-id="${esc(journal.id)}">${journal.status === 'finished' ? 'Pregledaj' : 'Nastavi popunjavanje'}</button></article>`).join('')}</div>` : `<div class="empty"><h3>${query ? 'Nema rezultata pretrage' : 'Vaš prvi dnevnik počinje ovde'}</h3><p>${query ? 'Pokušajte drugi naziv, objekat ili ugovor.' : 'Kreirajte dnevnik i počnite da vodite evidenciju radova.'}</p>${query ? '' : '<button type="button" class="primary" data-act="quickNewJournal">Novi dnevnik</button>'}</div>`}
+    </section></div>`;
 }
 
 function renderCompanies() {
@@ -1008,6 +997,7 @@ document.addEventListener('click', event => {
       render();
       return;
     }
+    found.journal.lastUsedAt = new Date().toISOString();
     state.activeProjectId = found.project.id;
     state.activeCompanyId = found.project.companyId;
     state.activeJournalId = found.journal.id;
@@ -1137,6 +1127,7 @@ document.addEventListener('click', event => {
   } else if (action === 'openJournal') {
     const found = locateJournal(id);
     if (found) {
+      found.journal.lastUsedAt = new Date().toISOString();
       state.activeProjectId = found.project.id;
       state.activeJournalId = found.journal.id;
       state.activeCompanyId = found.project.companyId;
