@@ -492,6 +492,7 @@ function renderNavigation() {
   $('primaryNav').innerHTML = '<button type="button" data-act="quickNewJournal" class="nav-new"><span aria-hidden="true">●</span><span>Novi dnevnik</span></button>' +
     items.map(([key, label]) => `<button type="button" data-go="${key}" class="${activeTab === key ? 'active' : ''}">${navIcon(key==='master'?'companies':key)}<span>${label}</span></button>`).join('') +
     (window.SmartCloud.profile?.is_admin ? '<button type="button" data-account="accountAdmin">'+navIcon('investors')+'<span>Upravljanje korisnicima</span></button>' : '') +
+    `<div class="nav-profile"><strong>${esc(window.SmartCloud.displayName)}</strong><small>${window.SmartCloud.profile?.is_admin ? 'Administrator' : 'Korisnik'}</small></div>` +
     '<button type="button" data-account="accountLogout"><span class="nav-icon" aria-hidden="true">↪</span><span>Odjavi se</span></button>';
 }
 function renderMasterData() {
@@ -539,7 +540,7 @@ function renderDashboard() {
     ['Ukupan broj popunjenih listova', pages, 'journals'],
     ['Arhivirani dnevnici', archivedCount, 'backup']
   ];
-  return `<div class="smart-dashboard"><div class="page-heading"><div><p class="eyebrow">Pregled vašeg naloga</p><h1>Radna površina</h1><p class="muted">Svi vaši izvođači, objekti i dnevnici na jednom mestu.</p></div><button type="button" class="primary" data-act="quickNewJournal">Novi dnevnik</button></div>
+  return `<div class="smart-dashboard"><div class="page-heading"><div><p class="eyebrow">Pregled vašeg naloga</p><h1>${window.SmartCloud.fullName ? `Zdravo, ${esc(window.SmartCloud.fullName)}!` : 'Radna površina'}</h1><p class="muted">Svi vaši izvođači, objekti i dnevnici na jednom mestu.</p></div><button type="button" class="primary" data-act="quickNewJournal">Novi dnevnik</button></div>
     <section class="stats-grid" aria-label="Statistika naloga">${stats.map(([label,value,icon]) => `<article class="stat-card"><div class="stat-label"><small>${label}</small>${navIcon(icon)}</div><strong>${value}</strong></article>`).join('')}</section>
     <section class="panel recent-diaries"><div class="page-heading"><div><h2>Poslednje korišćeni dnevnici</h2><p class="muted">Nastavite tamo gde ste stali.</p></div><button type="button" data-go="journals">Svi dnevnici</button></div>
     <div class="dashboard-toolbar"><label><span>Pretraga dnevnika</span><input id="dashboardSearch" type="search" value="${esc(dashboardSearch)}" placeholder="Naziv, izvođač, objekat ili ugovor"></label><label><span>Aktivna firma za novi dnevnik</span><select id="activeCompanySelect">${state.companies.map(item => `<option value="${esc(item.id)}"${item.id === state.activeCompanyId ? ' selected' : ''}>${esc(item.name)}</option>`).join('')}</select></label></div>
@@ -624,7 +625,7 @@ function renderJournalBrowser(archived) {
 
 function renderSettings() {
   return `<section class="panel"><div class="page-heading"><div><p class="eyebrow">Podešavanja</p><h1>Podešavanja aplikacije</h1><p class="muted">Osnovne informacije o trenutnoj fazi Smart Dnevnika.</p></div></div>
-    <div class="local-notice"><span class="storage-dot" aria-hidden="true"></span><div><strong>Podaci se čuvaju u Supabase bazi</strong><p>Izmene se sinhronizuju između uređaja. Lokalna kopija čuva izmene dok veza nije dostupna. Proverite indikator čuvanja pre promene uređaja.</p></div></div>
+    <div class="account-profile-settings"><h2>Moj profil</h2><p>${esc(window.SmartCloud.displayName)}</p><button type="button" data-account="accountProfile">Izmeni ime i prezime</button></div><div class="local-notice"><span class="storage-dot" aria-hidden="true"></span><div><strong>Podaci se čuvaju u Supabase bazi</strong><p>Izmene se sinhronizuju između uređaja. Lokalna kopija čuva izmene dok veza nije dostupna. Proverite indikator čuvanja pre promene uređaja.</p></div></div>
     <dl class="summary-list"><div><dt>Jezik</dt><dd>Srpski, latinica</dd></div><div><dt>Način čuvanja</dt><dd>Supabase i lokalna rezervna kopija</dd></div><div><dt>Verzija</dt><dd>Smart Dnevnik – Faza 2</dd></div></dl>
   </section>`;
 }
@@ -1429,6 +1430,7 @@ window.smartReceive = data => {
 };
 window.smartEditing = () => tab === 'new' || !!document.querySelector('#view form');
 window.smartFlush = () => flushEntryAutosave();
+window.smartRefreshProfile = () => {renderNavigation();if(tab==='dashboard'||tab==='settings')render();};
 render();
 
 if (false) {

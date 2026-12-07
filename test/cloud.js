@@ -80,31 +80,42 @@ window.SmartCloud={
  get initial(){return cache?.data;},
  get storageKey(){return key()+':data';},
  save(data){if(blocked)throw Error('Sukob izmena');cache.data=JSON.parse(JSON.stringify(data));cache.dirty=true;saveCache();status('Čuvanje izmena…');void sync();},
- get profile(){return profile;}
+ get profile(){return profile;},
+ get displayName(){return String(session?.user?.user_metadata?.full_name || session?.user?.email || 'Korisnik').trim() || 'Korisnik';},
+ get fullName(){return String(session?.user?.user_metadata?.full_name || '').trim();}
 };
 async function open(){
  const ps=await request('/rest/v1/account_profiles?select=*',undefined,'GET');profile=ps[0];
  if(!profile?.active||(profile.expires_at&&Date.parse(profile.expires_at)<=Date.now()))throw Error('Pristup nije aktivan.');
  if(profile.must_change_password){password();return;}
  if(!await request('/rest/v1/rpc/current_access',{}))throw Error('Sesija više nije aktivna. Prijavite se ponovo.');
+ const user=await request('/auth/v1/user',undefined,'GET');
+ remember({...session,user},storage()===localStorage);
  const remote=await getRemote();
  const local=JSON.parse(localStorage.getItem(key())||'null');
  cache=local?.dirty?local:{data:remote.data,revision:remote.revision,dirty:false};
  if(!cache.data)cache.data={projects:[]};
  saveCache();gate.hidden=true;layout.hidden=false;
- if(!started){started=true;const script=document.createElement('script');script.src='./app.js';script.onload=()=>{toolbar();if(local?.dirty&&local.revision!==remote.revision)conflict();else sync();};document.body.append(script);}
+ if(!started){started=true;const script=document.createElement('script');script.src='./app.js?v=profile-20261207';script.onload=()=>{toolbar();if(local?.dirty&&local.revision!==remote.revision)conflict();else sync();};document.body.append(script);}
  else{window.smartReceive?.(cache.data);toolbar();}
 }
 function toolbar(){
  let el=document.getElementById('accountTools');if(!el){el=document.createElement('div');el.id='accountTools';el.className='actions no-print';document.querySelector('.app-shell').prepend(el);}
- el.innerHTML='<span>'+escape(profile.username)+'</span> <button id="accountPassword">Promeni lozinku</button> <button id="accountLogout">Odjavi se</button>'+(profile.is_admin?'<button id="accountAdmin">Korisnici</button><button id="legacyImport">Prenesi stare lokalne podatke</button>':'');
+ el.innerHTML='<span>'+escape(window.SmartCloud.displayName)+'</span> <button id="accountProfile">Moj profil</button> <button id="accountPassword">Promeni lozinku</button> <button id="accountLogout">Odjavi se</button>'+(profile.is_admin?'<button id="accountAdmin">Korisnici</button><button id="legacyImport">Prenesi stare lokalne podatke</button>':'');
  document.querySelector('.storage-card').innerHTML='<div><strong>Supabase baza</strong><small>Automatsko čuvanje i sinhronizacija</small></div>';
+ document.getElementById('accountProfile').onclick=editProfile;
  document.getElementById('accountPassword').onclick=()=>password();
  document.getElementById('accountLogout').onclick=async()=>{window.smartFlush?.();await sync();if(cache.dirty&&!confirm('Postoje izmene koje još nisu u bazi. Ostaće sačuvane na ovom uređaju za vaš nalog. Odjaviti se?'))return;await request('/auth/v1/logout',{},'POST').catch(()=>{});localStorage.removeItem(SESSION);sessionStorage.removeItem(SESSION);location.reload();};
  if(profile.is_admin){
  document.getElementById('accountAdmin').onclick=showAdmin;
  document.getElementById('legacyImport').onclick=()=>{const raw=localStorage.getItem('kst-gradjevinski-dnevnik-v4');if(!raw){alert('Na ovom uređaju nema prethodnih podataka. Otvorite aplikaciju u pregledaču u kojem ste ranije radili.');return;}const old=JSON.parse(raw);download(old,'Smart-Dnevnik-pre-prenosa.json');if(cache.data.projects?.length){alert('Baza već sadrži gradilišta. Koristite postojeći uvoz rezervne kopije nakon provere sadržaja; postojeći podaci nisu prepisani.');return;}if(confirm('Preneti lokalne podatke u vaš nalog? Originalna lokalna kopija ostaje sačuvana.')){window.smartReceive(old);window.SmartCloud.save(old);}};
  }
+}
+function editProfile(){
+ const dialog=document.createElement('dialog');dialog.className='password-dialog';
+ dialog.innerHTML='<h2>Moj profil</h2><form><label>Ime i prezime<input name="full_name" maxlength="120" autocomplete="name" required value="'+escape(window.SmartCloud.fullName)+'"></label><p role="alert"></p><div class="actions"><button type="button" class="cancel">Otkaži</button><button class="primary">Sačuvaj</button></div></form>';
+ document.body.append(dialog);dialog.showModal();dialog.querySelector('.cancel').onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();
+ dialog.querySelector('form').onsubmit=async e=>{e.preventDefault();const f=e.target,b=f.querySelector('.primary'),name=f.elements.full_name.value.trim();if(!name){f.querySelector('[role="alert"]').textContent='Unesite ime i prezime.';return;}b.disabled=true;try{const user=await request('/auth/v1/user',{data:{full_name:name}},'PUT');remember({...session,user},storage()===localStorage);toolbar();window.smartRefreshProfile?.();dialog.close();}catch(err){f.querySelector('[role="alert"]').textContent=err.message;b.disabled=false;}};
 }
 async function showAdmin(){
  window.smartFlush?.();

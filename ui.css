@@ -74,3 +74,5 @@ body:has(#primaryNav [data-account="accountAdmin"]) #accountTools #accountAdmin,
 .smart-dashboard .recent-row>button{min-height:42px}
 @media(max-width:1100px){.smart-dashboard .stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.smart-dashboard .recent-row{flex-wrap:wrap}}
 @media(max-width:600px){.smart-dashboard .stats-grid{gap:10px}.smart-dashboard .stat-card{padding:16px}.smart-dashboard .stat-label .nav-icon{display:none}.smart-dashboard .stat-card strong{font-size:28px}.smart-dashboard .dashboard-toolbar{grid-template-columns:1fr}.smart-dashboard .recent-row{gap:12px}.smart-dashboard .recent-row>button{width:100%}.smart-dashboard .recent-icon{display:none}.smart-dashboard .recent-meta{max-width:90px}.smart-dashboard .recent-diaries{padding:16px}}
+
+.nav-profile{display:flex;flex-direction:column;gap:3px;padding:12px 10px;margin-top:12px;border-top:1px solid #e4e4e7;overflow-wrap:anywhere}.nav-profile small{color:#71717a}.account-profile-settings{padding:16px 0;border-bottom:1px solid #e4e4e7;margin-bottom:16px}.account-profile-settings p{overflow-wrap:anywhere}
