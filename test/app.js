@@ -48,6 +48,7 @@ const SAMPLE_ENTRY = {
   remarks: 'Izvršena vizuelna kontrola spojeva i pričvršćenja. Manje pomeranje trase usaglašeno sa stručnim nadzorom.'
 };
 
+const SETTINGS_DEFAULTS={skipSaturday:true,skipSunday:true,copyHours:true,copyStaff:true,cover:true,coverLogo:true,monochrome:false};
 let state = loadState();
 let tab = 'dashboard';
 let companyDraft = null;
@@ -83,7 +84,7 @@ function isoDate(date) {
 function nextBusinessDate(base, addDays = 0) {
   const date = parseDate(base) || parseDate(today());
   date.setDate(date.getDate() + addDays);
-  while (date.getDay() === 0 || date.getDay() === 6) date.setDate(date.getDate() + 1);
+  while ((date.getDay() === 0 && state.settings.skipSunday) || (date.getDay() === 6 && state.settings.skipSaturday)) date.setDate(date.getDate() + 1);
   return isoDate(date);
 }
 
@@ -281,6 +282,7 @@ function normalizeState(data) {
   if (activeProjectCompany && companies.some(company => company.id === activeProjectCompany)) activeCompanyId = activeProjectCompany;
   return {
     version: 5,
+    settings:Object.fromEntries(Object.entries(SETTINGS_DEFAULTS).map(([key,value])=>[key,typeof source.settings?.[key]==='boolean'?source.settings[key]:value])),
     companies,
     investors,
     projects,
@@ -407,15 +409,16 @@ function calculatedHours(from, to) {
 function suggestedEntry(journal) {
   const previous = orderedEntries(journal).at(-1);
   const source = previous || {};
+  const hours=state.settings.copyHours?source:{},staff=state.settings.copyStaff?source:{};
   return {
     date: nextBusinessDate(previous?.date || journal.start || today(), previous ? 1 : 0),
-    shift1From: source.shift1From || '08:00', shift1To: source.shift1To || '16:00', shift1Hours: source.shift1Hours || '',
-    shift2From: source.shift2From || '', shift2To: source.shift2To || '', shift2Hours: source.shift2Hours || '',
-    shift3From: source.shift3From || '', shift3To: source.shift3To || '', shift3Hours: source.shift3Hours || '',
-    constructionWorkers: source.constructionWorkers || '', craftWorkers: source.craftWorkers || '',
-    technicalStaff: source.technicalStaff || '', otherWorkers: source.otherWorkers || '',
-    machinery: source.machinery || '',
-    ...Object.fromEntries([2,3].flatMap(index=>[...STAFF_KEYS,'machinery'].map(key=>[staffKey(index,key),source[staffKey(index,key)]??'']))),
+    shift1From: hours.shift1From || '08:00', shift1To: hours.shift1To || '16:00', shift1Hours: hours.shift1Hours || '',
+    shift2From: hours.shift2From || '', shift2To: hours.shift2To || '', shift2Hours: hours.shift2Hours || '',
+    shift3From: hours.shift3From || '', shift3To: hours.shift3To || '', shift3Hours: hours.shift3Hours || '',
+    constructionWorkers: staff.constructionWorkers || '', craftWorkers: staff.craftWorkers || '',
+    technicalStaff: staff.technicalStaff || '', otherWorkers: staff.otherWorkers || '',
+    machinery: staff.machinery || '',
+    ...Object.fromEntries([2,3].flatMap(index=>[...STAFF_KEYS,'machinery'].map(key=>[staffKey(index,key),staff[staffKey(index,key)]??'']))),
     weather1Time: '08:00', weather1Temp: '', weather1Desc: '',
     weather2Time: '12:00', weather2Temp: '', weather2Desc: '',
     weather3Time: '16:00', weather3Temp: '', weather3Desc: '',
@@ -630,11 +633,16 @@ function renderJournalBrowser(archived) {
   return `<section class="panel diary-browser"><div class="page-heading"><div><p class="eyebrow">Izvođač → Investitor → Objekat → Dnevnici</p><h1>${title}</h1><p class="muted">${archived ? 'Završeni dnevnici, sa svim sačuvanim listovima.' : 'Izaberite izvođača, investitora i objekat.'}</p></div>${archived ? '' : '<button type="button" class="primary" data-act="quickNewJournal">Novi dnevnik</button>'}</div><nav class="diary-breadcrumb" aria-label="Putanja dnevnika">${crumbs.join('')}</nav><div class="diary-toolbar"><button type="button" data-act="diaryLevel" data-depth="${Math.max(0, level - 1)}"${level ? '' : ' disabled'}>← Nazad</button><label><input id="diarySearch" aria-label="Pretraži dnevnike" type="search" placeholder="Pretraži naziv, radove ili ugovor…" value="${esc(browser.query)}"></label></div><h2 class="hierarchy-heading">${['Izvođači','Investitori','Objekti','Građevinski dnevnici'][level]}</h2><div class="diary-grid">${cards || '<div class="empty">Nema dnevnika za ovaj izbor. Promenite pretragu ili se vratite korak nazad.</div>'}</div></section>`;
 }
 
-function renderSettings() {
-  return `<section class="panel"><div class="page-heading"><div><p class="eyebrow">Podešavanja</p><h1>Podešavanja aplikacije</h1><p class="muted">Osnovne informacije o trenutnoj fazi Smart Dnevnika.</p></div></div>
-    <div class="account-profile-settings"><h2>Moj profil</h2><p>${esc(window.SmartCloud.displayName)}</p><div class="settings-account-actions"><button type="button" data-account="accountProfile">Izmeni ime i prezime</button><button type="button" data-account="accountPassword">Promeni lozinku</button>${window.SmartCloud.profile?.is_admin ? '<button type="button" data-account="legacyImport">Prenesi stare lokalne podatke</button>' : ''}</div></div><div class="local-notice"><span class="storage-dot" aria-hidden="true"></span><div><strong>Podaci se čuvaju u Supabase bazi</strong><p>Izmene se sinhronizuju između uređaja. Lokalna kopija čuva izmene dok veza nije dostupna. Proverite indikator čuvanja pre promene uređaja.</p></div></div>
-    <dl class="summary-list"><div><dt>Jezik</dt><dd>Srpski, latinica</dd></div><div><dt>Način čuvanja</dt><dd>Supabase i lokalna rezervna kopija</dd></div><div><dt>Verzija</dt><dd>Smart Dnevnik – Faza 2</dd></div></dl>
-  </section>`;
+function renderSettings(){
+ const toggle=(key,label,description)=>`<label class="settings-toggle"><span><strong>${label}</strong><small>${description}</small></span><input type="checkbox" role="switch" data-setting="${key}" ${state.settings[key]?'checked':''}></label>`;
+ const section=(title,description,content)=>`<details class="settings-group"><summary><span><strong>${title}</strong><small>${description}</small></span><span aria-hidden="true" class="settings-chevron">›</span></summary><div class="settings-content">${content}</div></details>`;
+ return `<section class="panel settings-panel"><div class="page-heading"><div><p class="eyebrow">Podešavanja</p><h1>Podešavanja aplikacije</h1><p class="muted">Prilagodite Smart Dnevnik svom načinu rada. Podešavanja se čuvaju uz vaš nalog.</p></div></div>
+ ${section('Moj profil','Lični podaci i lozinka',`<p><strong>${esc(window.SmartCloud.displayName)}</strong></p><p class="muted">${esc(window.SmartCloud.email||'')}</p><div class="settings-account-actions"><button type="button" data-account="accountProfile">Izmeni ime i prezime</button><button type="button" data-account="accountPassword">Promeni lozinku</button></div>`)}
+ ${section('Podešavanja dnevnika','Radni dani i automatski prenos podataka',toggle('skipSaturday','Preskači subotu','Automatski predloženi datumi novih listova.')+toggle('skipSunday','Preskači nedelju','Datum uvek možete ručno promeniti.')+toggle('copyHours','Prenosi radno vreme','Preuzmi smene sa prethodnog lista; inače koristi 08:00–16:00 za prvu smenu.')+toggle('copyStaff','Prenosi broj radnika','Preuzmi radnike i mehanizaciju sa prethodnog lista.'))}
+ ${section('PDF i štampanje','Naslovna strana, logo i boja obrasca',toggle('cover','Naslovna strana celog dnevnika','Samo pri izvozu ili štampi celog dnevnika.')+toggle('coverLogo','Logo na naslovnoj strani','Diskretan Smart Dnevnik logo.')+toggle('monochrome','Crno-bela štampa','Ukloni žutu pozadinu iz tabele radnika.')+'<p class="muted">Za štampanje bez datuma i naziva pregledača isključite Headers and footers u prozoru za štampu.</p>')}
+ ${section('Podaci i sinhronizacija','Status čuvanja i rezervne kopije',`<p id="settingsSyncStatus">${window.SmartCloud.isSynced?'Sve izmene sačuvane u bazi.':'Proverite indikator čuvanja.'}</p><p id="settingsLastSync" class="muted">Poslednja potvrđena sinhronizacija: ${esc(window.SmartCloud.lastSync||'—')}</p><div class="actions"><button type="button" data-act="exportData">Preuzmi rezervnu kopiju</button><button type="button" data-go="backup">Arhiva i rezervne kopije</button>${window.SmartCloud.profile?.is_admin?'<button type="button" data-account="legacyImport">Prenesi stare lokalne podatke</button>':''}</div>`)}
+ ${section('Pomoć i podrška','Uputstvo i informacije o aplikaciji','<p>Za početak izaberite Novi dnevnik i unesite osnovne podatke. Novi list se automatski numeriše. Pre promene uređaja proverite da li su izmene sačuvane u bazi.</p><p class="muted">Za prijavu problema obratite se administratoru naloga i navedite uređaj, pregledač i opis problema.</p><p>Smart Dnevnik · verzija 1.0 (test)</p>')}
+ <button type="button" class="settings-logout" data-account="accountLogout">Odjavi se</button></section>`;
 }
 
 function renderProjects() {
@@ -846,7 +854,7 @@ async function exportDiaryPdf(project,journal,scope,mode,explicitRange=null) {
  const stage=document.createElement('div');stage.style.cssText='position:fixed;left:-12000px;top:0;width:1123px;background:white;pointer-events:none;';document.body.append(stage);
  try {
  const pdf=new window.jspdf.jsPDF({orientation:'landscape',unit:'mm',format:'a4',compress:true});
- const pages=(scope==='all'?[null,...entries]:entries);
+ const pages=(scope==='all'&&state.settings.cover?[null,...entries]:entries);
  for(let i=0;i<pages.length;i++){
  setStatus('Priprema PDF-a: '+(i+1)+' / '+pages.length);
  stage.innerHTML=pages[i] ? journalSheet(project,journal,pages[i]) : journalCover(project,journal);
@@ -905,7 +913,7 @@ function renderPrint(project, journal) {
   const selected = sampleMode || printMode === 'all' ? allEntries : allEntries.filter(entry => entry.number >= Number(printFrom) && entry.number <= Number(printTo));
   return `<section class="panel print-controls no-print"><div class="page-heading"><div><p class="eyebrow">${sampleMode ? 'Vizuelni primer prema obrascu' : `${esc(project.name)} · ${esc(journal.title)}`}</p><h1>Štampa građevinskog dnevnika</h1><p class="muted">Svaka sačuvana strana izlazi kao poseban horizontalni A4 list. Možete štampati ceo dnevnik ili samo raspon strana.</p></div></div>
     ${sampleMode ? `<div class="notice"><strong>Ovo je samo primer izgleda.</strong> Ne ulazi u vašu evidenciju.</div><div class="actions"><button type="button" class="primary" data-act="printShown">Štampaj primer</button>${journal ? '<button type="button" data-act="hideSamplePdf">Vrati moj dnevnik</button>' : '<button type="button" data-act="addProject">Dodaj gradilište</button>'}</div>` : `<div class="print-options"><div class="print-option"><h2>Ceo dnevnik</h2><p class="muted">Sve sačuvane strane ovog dnevnika, redom.</p><button type="button" class="primary" data-act="printJournal"${allEntries.length ? '' : ' disabled'}>Štampaj ceo dnevnik</button><div class="actions">${pdfButtons("all",allEntries.length)}</div></div><div class="print-option"><h2>Strane od–do</h2><div class="range-row"><label><span>Od strane</span><input id="printFrom" type="number" min="${firstNumber}" max="${lastNumber}" value="${esc(printFrom)}"></label><label><span>Do strane</span><input id="printTo" type="number" min="${firstNumber}" max="${lastNumber}" value="${esc(printTo)}"></label></div><div class="actions"><button type="button" data-act="previewRange"${allEntries.length ? '' : ' disabled'}>Prikaži raspon</button><button type="button" class="primary" data-act="printRange"${allEntries.length ? '' : ' disabled'}>Štampaj strane od–do</button>${pdfButtons("range",allEntries.length)}</div></div></div><div class="actions"><button type="button" data-act="showSamplePdf">Pogledaj primer obrasca</button><button type="button" data-go="entries">Nazad na strane</button></div>`}
-  </section>${selected.length ? `<div class="print-preview-label no-print">Prikazano: ${sampleMode ? 'primer jedne strane' : printMode === 'all' ? `ceo dnevnik (${selected.length} strana)` : `strane ${printFrom}–${printTo} (${selected.length})`}</div>${!sampleMode && printMode === 'all' ? journalCover(currentProject,currentJournal) : ''}${selected.map(entry => journalSheet(currentProject, currentJournal, entry)).join('')}` : '<section class="panel no-print"><div class="empty">Nema sačuvanih strana u izabranom rasponu.</div></section>'}`;
+  </section>${selected.length ? `<div class="print-preview-label no-print">Prikazano: ${sampleMode ? 'primer jedne strane' : printMode === 'all' ? `ceo dnevnik (${selected.length} strana)` : `strane ${printFrom}–${printTo} (${selected.length})`}</div>${!sampleMode && printMode === 'all' && state.settings.cover ? journalCover(currentProject,currentJournal) : ''}${selected.map(entry => journalSheet(currentProject, currentJournal, entry)).join('')}` : '<section class="panel no-print"><div class="empty">Nema sačuvanih strana u izabranom rasponu.</div></section>'}`;
 }
 
 function weatherRow(entry, index) {
@@ -924,13 +932,13 @@ function journalCover(project,journal){
  const investor=projectInvestor(project),company=projectCompany(project);
  const field=(label,value)=>`<div class="cover-field"><b>${esc(label)}</b><span>${esc(value||'')}</span></div>`;
  const sketch=`<svg class="cover-sketch" viewBox="0 0 320 132" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="#999" stroke-width=".65" aria-hidden="true"><g opacity=".8"><path d="M4 101L104 125 242 95 315 119M4 109l96 20 142-30M8 75l89 22 135-38-89-22zM8 75v28m89-6v27m135-65v36M8 49l89 22 135-38-89-22zM8 49v26m89-4v26m135-64v26M8 46l89 22 135-38M23 39v61m23-55v62m25-55v62m26-61v71m28-81v72m27-80v73m27-80v73m27-81v75m26-81v76M13 54l83 21 135-38M13 79l83 21 135-38M18 37v-9m27 14V30m26 19V37m26 18V43m28 3V34m27 5V27m27 5V20m27 5V13"/><path d="M115 116V8l-5-7-5 7v111M105 8h10m-10 9 10 10-10 10 10 10-10 10 10 10-10 10 10 10-10 10 10 10M51 22L110 1 264 25 51 25zM51 25l12-6 12 6 12-6 12 6 12-6 12 6 12-6 12 6 12-6 12 6 12-6 12 6 12-6 12 6 12-6 12 6 12-6 12 6M235 25v21m-3 0q0 6 5 3v-3"/><ellipse cx="54" cy="111" rx="12" ry="15"/><ellipse cx="54" cy="111" rx="9" ry="12"/><path d="M50 96L25 89Q12 90 12 104t13 16l27 6M60 96l22 5"/><ellipse cx="82" cy="117" rx="10" ry="13"/><ellipse cx="82" cy="117" rx="7" ry="10"/><path d="M79 104l-15-5M79 130l-14-5M0 127l25-4m73 5 34-7m15 5 42-10m15 8 40-12"/></g></svg>`;
- return `<article class="journal-sheet original-sheet diary-cover"><div class="cover-frame"><div class="cover-top">${sketch}<img class="cover-brand" src="./smart-dnevnik-logo.png" alt="Smart Dnevnik"><div class="cover-top-rule"></div></div><div class="cover-heading"><h1>GRAĐEVINSKI DNEVNIK</h1><div><i>${esc(journal.trade||journal.title||'')}</i></div></div><div class="cover-grid">${field('Izvođač',journal.contractor||company?.name)}${field('Investitor',journal.investorName??investor?.name??project.investor)}${field('Odgovorni izvođač',journal.responsible)}${field('Nadzorni organ',journal.supervision)}${field('Objekat',project.name)}${field('Mesto',project.location)}${field('Početak radova','')}${field('Završetak radova','')}</div><div class="cover-bottom-rule"></div></div></article>`;
+ return `<article class="journal-sheet original-sheet diary-cover"><div class="cover-frame"><div class="cover-top">${sketch}${state.settings.coverLogo?'<img class="cover-brand" src="./smart-dnevnik-logo.png" alt="Smart Dnevnik">':''}<div class="cover-top-rule"></div></div><div class="cover-heading"><h1>GRAĐEVINSKI DNEVNIK</h1><div><i>${esc(journal.trade||journal.title||'')}</i></div></div><div class="cover-grid">${field('Izvođač',journal.contractor||company?.name)}${field('Investitor',journal.investorName??investor?.name??project.investor)}${field('Odgovorni izvođač',journal.responsible)}${field('Nadzorni organ',journal.supervision)}${field('Objekat',project.name)}${field('Mesto',project.location)}${field('Početak radova','')}${field('Završetak radova','')}</div><div class="cover-bottom-rule"></div></div></article>`;
 }
 function journalSheet(project,journal,entry) {
  const investor=projectInvestor(project),company=projectCompany(project);
  const blank=v=>esc(v??'');
  const rules=Array.from({length:19},()=>'<div class="journal-rule"></div>').join('');
- return `<article class="journal-sheet original-sheet">
+ return `<article class="journal-sheet original-sheet${state.settings.monochrome?' monochrome-sheet':''}">
  <div class="original-frame">
  <div class="original-top"><div class="original-ident"><div>Izvođač: <u>${blank(journal.contractor||company?.name)}</u></div><div>Objekat: <u>${blank(project.name)}</u></div><div>Mesto: <u>${blank(project.location)}</u></div></div>
  <div class="original-investor"><div>Investitor: <u>${blank(journal.investorName??investor?.name??project.investor)}</u></div><div>Adresa: <u>${blank(journal.investorAddress??investor?.address)}</u></div><div>Mesto: <u>${blank(journal.investorCity??investor?.city)}</u></div></div>
@@ -1536,6 +1544,7 @@ document.addEventListener('submit', event => {
 
 document.addEventListener('change', async event => {
   const target = event.target;
+  if(target.matches('input[data-setting]')&&Object.hasOwn(SETTINGS_DEFAULTS,target.dataset.setting)){const key=target.dataset.setting,old=state.settings[key];state.settings[key]=target.checked;if(!persist('Podešavanje je sačuvano lokalno.')){state.settings[key]=old;target.checked=old;setStatus('Podešavanje nije sačuvano.');}return;}
   if (target.id === 'activeCompanySelect') {
     state.activeCompanyId = target.value;
     const firstProject = state.projects.find(project => project.companyId === target.value);

@@ -3,6 +3,7 @@
 const URL='https://kzkbzkxzhnxuxrjzzcur.supabase.co';
 const KEY='sb_publishable_wHIFlEkqBb0uFTOAxw5XLA_Eol4Epp8';
 const SESSION='smart-dnevnik-test-session-v2';
+let lastSync='';
 let session, profile, cache, busy=false, blocked=false, started=false, refreshed=null;
 const layout=document.querySelector('.app-layout');
 layout.hidden=true;
@@ -12,7 +13,7 @@ document.body.append(gate);
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const key=()=> 'smart-dnevnik-test-workspace:'+session.user.id;
 const storage=()=>localStorage.getItem(SESSION)?localStorage:sessionStorage;
-const status=(text,error=false)=>{const e=document.getElementById('saveStatus');if(e){e.textContent=text;e.className='save-status'+(error?' error':'');}};
+const status=(text,error=false)=>{if(text==='Sve izmene sačuvane u bazi.')lastSync=new Date().toLocaleString('sr-Latn-RS');const st=document.getElementById('settingsSyncStatus'),ls=document.getElementById('settingsLastSync');if(st)st.textContent=text;if(ls)ls.textContent='Poslednja potvrđena sinhronizacija: '+(lastSync||'—');const e=document.getElementById('saveStatus');if(e){e.textContent=text;e.className='save-status'+(error?' error':'');}};
 function remember(s,keep){localStorage.removeItem(SESSION);sessionStorage.removeItem(SESSION);(keep?localStorage:sessionStorage).setItem(SESSION,JSON.stringify(s));session=s;}
 async function request(path,body,method='POST',auth=true){
  if(auth&&session&&session.expires_at*1000<Date.now()+60000){
@@ -84,6 +85,8 @@ window.SmartCloud={
  get storageKey(){return key()+':data';},
  save(data){if(blocked)throw Error('Sukob izmena');cache.data=JSON.parse(JSON.stringify(data));cache.dirty=true;saveCache();status('Čuvanje izmena…');void sync();},
  get profile(){return profile;},
+ get email(){return session?.user?.email||'';},
+ get lastSync(){return lastSync;},
  get displayName(){return String(session?.user?.user_metadata?.full_name || session?.user?.email || 'Korisnik').trim() || 'Korisnik';},
  get fullName(){return String(session?.user?.user_metadata?.full_name || '').trim();}
 };
@@ -99,7 +102,7 @@ async function open(){
  cache=local?.dirty?local:{data:remote.data,revision:remote.revision,dirty:false};
  if(!cache.data)cache.data={projects:[]};
  saveCache();gate.hidden=true;layout.hidden=false;
- if(!started){started=true;const script=document.createElement('script');script.src='./app.js?v=cover-logo-20261207';script.onload=()=>{toolbar();if(local?.dirty&&local.revision!==remote.revision)conflict();else sync();};document.body.append(script);}
+ if(!started){started=true;const script=document.createElement('script');script.src='./app.js?v=settings-20261207';script.onload=()=>{toolbar();if(local?.dirty&&local.revision!==remote.revision)conflict();else sync();};document.body.append(script);}
  else{window.smartReceive?.(cache.data);toolbar();}
 }
 function toolbar(){
