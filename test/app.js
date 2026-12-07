@@ -463,6 +463,7 @@ function render() {
   else if (tab === 'journals') view.innerHTML = renderJournals();
   else if (tab === 'entries') view.innerHTML = journal ? renderEntries(project, journal) : renderNoContext();
   else if (tab === 'new') view.innerHTML = journal ? renderEntryForm(project, journal) : renderNoContext();
+  else if (tab === 'preview') view.innerHTML = renderSingleEntry(project,journal);
   else if (tab === 'print') view.innerHTML = renderPrint(project, journal);
   else if (tab === 'backup') view.innerHTML = renderBackup();
   else if (tab === 'settings') view.innerHTML = renderSettings();
@@ -489,7 +490,7 @@ function renderNavigation() {
     ['dashboard', 'Radna površina'], ['journals', 'Moji dnevnici'],
     ['backup', 'Arhiva'], ['master', 'Matični podaci'], ['settings', 'Podešavanja']
   ];
-  const activeTab = ['entries', 'new', 'print'].includes(tab) ? 'journals' : ['companies','investors','projects'].includes(tab) ? 'master' : tab;
+  const activeTab = ['entries', 'new', 'print', 'preview'].includes(tab) ? 'journals' : ['companies','investors','projects'].includes(tab) ? 'master' : tab;
   $('primaryNav').innerHTML = '<button type="button" data-act="quickNewJournal" class="nav-new"><span aria-hidden="true">●</span><span>Novi dnevnik</span></button>' +
     items.map(([key, label]) => `<button type="button" data-go="${key}" class="${activeTab === key ? 'active' : ''}">${navIcon(key==='master'?'companies':key)}<span>${label}</span></button>`).join('') +
     (window.SmartCloud.profile?.is_admin ? '<button type="button" data-account="accountAdmin">'+navIcon('investors')+'<span>Upravljanje korisnicima</span></button>' : '') +
@@ -761,13 +762,15 @@ const exportLabels={print:'Štampaj',download:'Preuzmi PDF',share:'Podeli PDF',e
 function entryExportButtons(enabled){
  return Object.entries(exportLabels).map(([mode,label])=>`<button type="button" data-act="chooseExport" data-mode="${mode}"${enabled?'':' disabled'} title="${label}" aria-label="${label}">${pageIcon(mode)}<span>${label}</span></button>`).join('');
 }
-function chooseDiaryExport(journal,mode){
+let previewEntryId=null;
+function chooseDiaryExport(journal,mode,singleEntry=null){
  if(!journal?.entries.length||!exportLabels[mode])return;
  document.getElementById('diaryExportDialog')?.remove();
  const entries=orderedEntries(journal), first=entries[0].number,last=entries.at(-1).number;
  const dialog=document.createElement('dialog');dialog.id='diaryExportDialog';dialog.className='no-print';
  dialog.style.cssText='width:min(440px,calc(100% - 32px));max-height:90vh;padding:24px;border:1px solid #ddd;border-radius:14px;background:white;color:#171717;box-shadow:0 16px 70px #0003;';
- dialog.innerHTML=`<h2>${exportLabels[mode]}</h2><p class="muted">Izaberite listove dnevnika.</p><div style="display:grid;gap:16px;margin:20px 0"><label style="display:flex;align-items:center;gap:8px"><input style="width:auto" type="radio" name="exportScope" value="all" checked> Ceo dnevnik (${entries.length} listova)</label><label style="display:flex;align-items:center;gap:8px"><input style="width:auto" type="radio" name="exportScope" value="range"> Od strane – do strane</label><div class="range-row" id="exportRangeFields" hidden><label><span>Od strane</span><input id="exportFirst" type="number" min="${first}" max="${last}" value="${first}"></label><label><span>Do strane</span><input id="exportLast" type="number" min="${first}" max="${last}" value="${last}"></label></div></div><div class="actions"><button type="button" class="primary" data-act="confirmExport" data-mode="${mode}" data-id="${esc(journal.id)}">${exportLabels[mode]}</button><button type="button" data-act="cancelExport">Otkaži</button></div>`;
+ dialog.innerHTML=`<h2>${exportLabels[mode]}</h2><p class="muted">Izaberite listove dnevnika.</p><div style="display:grid;gap:16px;margin:20px 0">${singleEntry?`<label style="display:flex;align-items:center;gap:8px"><input style="width:auto" type="radio" name="exportScope" value="single" checked> Samo ovaj list (br. ${esc(singleEntry.number)})</label>`:""}<label style="display:flex;align-items:center;gap:8px"><input style="width:auto" type="radio" name="exportScope" value="all"${singleEntry?"":" checked"}> Ceo dnevnik (${entries.length} listova)</label><label style="display:flex;align-items:center;gap:8px"><input style="width:auto" type="radio" name="exportScope" value="range"> Od strane – do strane</label><div class="range-row" id="exportRangeFields" hidden><label><span>Od strane</span><input id="exportFirst" type="number" min="${first}" max="${last}" value="${first}"></label><label><span>Do strane</span><input id="exportLast" type="number" min="${first}" max="${last}" value="${last}"></label></div></div><div class="actions"><button type="button" class="primary" data-act="confirmExport" data-mode="${mode}" data-id="${esc(journal.id)}">${exportLabels[mode]}</button><button type="button" data-act="cancelExport">Otkaži</button></div>`;
+ if(singleEntry)dialog.dataset.entryId=singleEntry.id;
  document.body.append(dialog);
  dialog.addEventListener('change',()=>{const range=dialog.querySelector('[name="exportScope"]:checked').value==='range';dialog.querySelector('#exportRangeFields').hidden=!range;});
  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
@@ -849,6 +852,11 @@ async function exportDiaryPdf(project,journal,scope,mode,explicitRange=null) {
  if(mode==='download')savePdfFile(file);else showPdfShare(file,mode);
  setStatus('PDF je pripremljen.');
  }catch(e){setStatus('PDF nije napravljen: '+e.message);}finally{stage.remove();pdfBusy=false;}
+}
+function renderSingleEntry(project,journal){
+ const entry=journal?.entries.find(e=>e.id===previewEntryId);
+ if(!entry)return '<section class="panel"><p>List više nije dostupan.</p><button type="button" data-go="entries">Nazad na listove</button></section>';
+ return `<section class="panel no-print"><div class="page-heading"><div><p class="eyebrow">${esc(project.name)} · ${esc(journal.title)}</p><h1>Pregled lista br. ${esc(entry.number)}</h1><p class="muted">${formatDate(entry.date)} · ${esc(weekday(entry.date))}</p></div><div class="actions tight"><button type="button" data-act="printSingleOptions" data-id="${esc(entry.id)}">${pageIcon('print')} Štampa</button><button type="button" class="primary" data-act="editEntry" data-id="${esc(entry.id)}">${pageIcon('edit')} Izmeni ovaj list</button><button type="button" data-go="entries">Nazad na listove</button></div></div></section>${journalSheet(project,journal,entry)}`;
 }
 function renderPrint(project, journal) {
   const sampleMode = showSamplePdf || !journal;
@@ -1215,7 +1223,7 @@ document.addEventListener('click', event => {
     if(entry)exportDiaryPdf(project,journal,'range','download',{from:entry.number,to:entry.number});
   } else if (action === 'viewEntry' && journal) {
     const entry = journal.entries.find(item => item.id === id);
-    if (entry) { printMode = 'range'; printFrom = entry.number; printTo = entry.number; go('print'); }
+    if (entry) { previewEntryId=entry.id; go('preview'); }
   } else if (action === 'editEntry' && journal) {
     editingEntryId = id;
     entryDraft = {...journal.entries.find(item => item.id === id)};
@@ -1276,6 +1284,9 @@ document.addEventListener('click', event => {
     showSamplePdf = false;
     printMode = 'all';
     render();
+  } else if (action === 'printSingleOptions' && journal) {
+    const entry=journal.entries.find(e=>e.id===id);
+    if(entry)chooseDiaryExport(journal,'print',entry);
   } else if (action === 'chooseExport') {
     chooseDiaryExport(journal,button.dataset.mode);
   } else if (action === 'cancelExport') {
@@ -1283,7 +1294,7 @@ document.addEventListener('click', event => {
   } else if (action === 'confirmExport') {
     const dialog=document.getElementById('diaryExportDialog');
     if(!dialog||!journal||journal.id!==id){dialog?.close();return;}
-    const mode=button.dataset.mode,scope=dialog.querySelector('[name="exportScope"]:checked').value;
+    const mode=button.dataset.mode;let scope=dialog.querySelector('[name="exportScope"]:checked').value;
     let range=null;
     if(scope==='range'){
       const from=dialog.querySelector('#exportFirst').valueAsNumber,to=dialog.querySelector('#exportLast').valueAsNumber;
@@ -1291,9 +1302,17 @@ document.addEventListener('click', event => {
       if(!Number.isInteger(from)||!Number.isInteger(to)||from>to||from<pages[0].number||to>pages.at(-1).number||!pages.some(e=>e.number>=from&&e.number<=to)){window.alert('Unesite ispravan raspon sačuvanih listova.');return;}
       range={from,to};
     }
+    if(scope==='single'){
+      const entry=journal.entries.find(e=>e.id===dialog.dataset.entryId);
+      if(!entry){dialog.close();return;}
+      dialog.close();window.print();return;
+    }
     dialog.close();
     if(mode==='print'){
-      printMode=scope;printFrom=range?.from||'';printTo=range?.to||'';go('print');window.print();
+      const restore=tab==='preview';
+      printMode=scope;printFrom=range?.from||'';printTo=range?.to||'';go('print');
+      if(restore)window.addEventListener('afterprint',()=>{if(tab==='print')go('preview');},{once:true});
+      window.print();
     }else exportDiaryPdf(project,journal,scope,mode,range);
   } else if (action === 'exportPdf') {
     exportDiaryPdf(project,journal,button.dataset.scope,button.dataset.mode);
