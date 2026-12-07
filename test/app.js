@@ -810,7 +810,7 @@ function renderEntryForm(project, journal) {
     <section class="form-section"><h2>Radnici i mehanizacija</h2>${staffRows([1])}${entryAccordion('Radnici i mehanizacija – II i III smena',staffRows([2,3]),hasExtraStaff)}</section>
     <section class="form-section">${entryAccordion('Temperatura i vreme',`<div class="weather-inputs"><div class="weather-input-row weather-head"><span>Vreme merenja</span><span>Temperatura °C</span><span>Vremenske prilike</span></div>${[1,2,3].map(index => `<div class="weather-input-row">${smallInput(`weather${index}Time`, entry[`weather${index}Time`], 'time')}${smallInput(`weather${index}Temp`, entry[`weather${index}Temp`], 'text', 'inputmode="decimal"')}${smallInput(`weather${index}Desc`, entry[`weather${index}Desc`], 'text', 'placeholder="Sunčano, oblačno, kiša…"')}</div>`).join('')}</div>`,hasWeather)}</section>
     <section class="form-section"><h2>Opis rada</h2><div class="entry-work-main"><label><span>Opis rada <b class="required">*</b></span><textarea class="tall" name="work" required placeholder="Šta je rađeno, gde, u kojoj količini i fazi…">${esc(entry.work || '')}</textarea></label></div>${entryAccordion('Primedbe',`<label><span>Primedbe</span><textarea class="tall" name="remarks" placeholder="Nalozi nadzora, zastoji, kontrole, izmene…">${esc(entry.remarks || '')}</textarea></label>`,entryHasValue(entry.remarks))}</section>
-    <div class="actions entry-finish-actions"><button type="button" class="primary" data-act="saveAndNew">Nova strana</button><button type="button" data-act="saveAndExit">Izađi</button><span class="muted">Oba dugmeta automatski čuvaju trenutnu stranu.</span></div>
+    <div class="actions entry-finish-actions"><button type="button" class="primary" data-act="saveAndNew">Nova strana</button><button type="button" data-act="saveAndExit">Pregled dnevnika</button><span class="muted">Oba dugmeta automatski čuvaju trenutnu stranu.</span></div>
   </form>${previous ? renderPreviousReference(previous) : ''}</div>`;
 }
 
@@ -952,6 +952,12 @@ function updateShiftHours(inputName) {
   if (hours) hours.value = calculatedHours(from, to);
 }
 
+function notifySavedEntry(number) {
+ const old=document.getElementById('entrySavedToast');old?.remove();
+ const toast=document.createElement('div');toast.id='entrySavedToast';toast.className='entry-saved-toast no-print';toast.setAttribute('role','status');
+ toast.textContent='✓ List br. '+number+' je sačuvan na uređaju.';
+ document.body.append(toast);setTimeout(()=>toast.remove(),4000);
+}
 function saveCurrentEntry() {
   const form = $('entryForm');
   const journal = activeJournal();
@@ -963,15 +969,16 @@ function saveCurrentEntry() {
     if (!existing) return null;
     Object.assign(existing, values);
     journal.updatedAt = new Date().toISOString();
-    persist(`Strana ${existing.number} je automatski sačuvana.`);
+    if(!persist(`Strana ${existing.number} je automatski sačuvana.`)){setStatus("Greška pri čuvanju lista. Pokušajte ponovo.");return null;}
     return {number: existing.number, edited: true};
   }
   const number = Number(journal.draft?.number) || nextNumber(journal);
+  const previousLastNumber=journal.lastNumber,previousDraft=journal.draft;
   journal.entries.push(normalizeEntry({...values, id: uid(), number}));
   journal.lastNumber = number;
   journal.draft = null;
   journal.updatedAt = new Date().toISOString();
-  persist(`Strana ${number} je automatski sačuvana.`);
+  if(!persist(`Strana ${number} je automatski sačuvana.`)){journal.entries.pop();journal.lastNumber=previousLastNumber;journal.draft=previousDraft;setStatus("Greška pri čuvanju lista. Pokušajte ponovo.");return null;}
   return {number, edited: false};
 }
 
@@ -1269,7 +1276,8 @@ document.addEventListener('click', event => {
       entryDraft = null;
       tab = 'new';
       render();
-      setStatus(`Strana ${saved.number} je sačuvana. Otvorena je nova strana ${nextNumber(journal)}.`);
+      setStatus(`Otvorena je nova strana ${nextNumber(journal)}.`);
+      notifySavedEntry(saved.number);
       window.scrollTo({top: 0, behavior: 'smooth'});
     }
   } else if (action === 'saveAndExit' && journal) {
@@ -1277,7 +1285,7 @@ document.addEventListener('click', event => {
     const saved = saveCurrentEntry();
     if (saved) {
       go('entries');
-      setStatus(`Strana ${saved.number} je sačuvana.`);
+      notifySavedEntry(saved.number);
     }
   } else if (action === 'togglePrevious') {
     document.querySelector('.editor-workspace')?.classList.add('reference-open');
