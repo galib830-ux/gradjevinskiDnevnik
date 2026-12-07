@@ -55,3 +55,22 @@ body:has(#primaryNav [data-account="accountAdmin"]) #accountTools #accountAdmin,
 .master-card:hover{background:#fafafa;border-color:#a1a1aa}
 @media(max-width:820px){.master-data-grid{grid-template-columns:1fr}.sidebar .primary-nav{display:flex!important;flex-direction:column!important}}
 
+
+/* Account dashboard */
+.smart-dashboard .stats-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:24px 0}
+.smart-dashboard .stat-card{padding:22px;border:1px solid #e4e4e7;border-radius:12px;background:#fff;box-shadow:0 1px 2px #00000003}
+.smart-dashboard .stat-label{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;color:#71717a}
+.smart-dashboard .stat-label small{font-size:13px;line-height:1.5}.smart-dashboard .stat-label .nav-icon{flex-shrink:0}
+.smart-dashboard .stat-card strong{display:block;font-size:32px;letter-spacing:-1px;margin-top:14px;font-weight:600}
+.smart-dashboard .dashboard-toolbar{display:grid;grid-template-columns:2fr 1fr;gap:16px;margin-bottom:16px}
+.smart-dashboard .recent-list{display:flex;flex-direction:column}
+.smart-dashboard .recent-row{display:flex;gap:16px;align-items:center;padding:20px 0;border-top:1px solid #f0f0f2;min-width:0}
+.smart-dashboard .recent-icon{display:grid;place-items:center;background:#f4f4f5;border-radius:10px;padding:12px}
+.smart-dashboard .recent-info{flex:1;min-width:0;overflow-wrap:anywhere}
+.smart-dashboard .recent-info h3{font-size:15px;margin:0 0 6px}
+.smart-dashboard .recent-info p{font-size:13px;margin:0 0 5px;color:#71717a}
+.smart-dashboard .recent-info small,.smart-dashboard .recent-meta small{font-size:12px;color:#71717a}
+.smart-dashboard .recent-meta{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.smart-dashboard .recent-row>button{min-height:42px}
+@media(max-width:1100px){.smart-dashboard .stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.smart-dashboard .recent-row{flex-wrap:wrap}}
+@media(max-width:600px){.smart-dashboard .stats-grid{gap:10px}.smart-dashboard .stat-card{padding:16px}.smart-dashboard .stat-label .nav-icon{display:none}.smart-dashboard .stat-card strong{font-size:28px}.smart-dashboard .dashboard-toolbar{grid-template-columns:1fr}.smart-dashboard .recent-row{gap:12px}.smart-dashboard .recent-row>button{width:100%}.smart-dashboard .recent-icon{display:none}.smart-dashboard .recent-meta{max-width:90px}.smart-dashboard .recent-diaries{padding:16px}}
