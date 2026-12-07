@@ -96,7 +96,7 @@ async function open(){
  cache=local?.dirty?local:{data:remote.data,revision:remote.revision,dirty:false};
  if(!cache.data)cache.data={projects:[]};
  saveCache();gate.hidden=true;layout.hidden=false;
- if(!started){started=true;const script=document.createElement('script');script.src='./app.js?v=pdf-actions-20261207';script.onload=()=>{toolbar();if(local?.dirty&&local.revision!==remote.revision)conflict();else sync();};document.body.append(script);}
+ if(!started){started=true;const script=document.createElement('script');script.src='./app.js?v=page-list-20261207';script.onload=()=>{toolbar();if(local?.dirty&&local.revision!==remote.revision)conflict();else sync();};document.body.append(script);}
  else{window.smartReceive?.(cache.data);toolbar();}
 }
 function toolbar(){

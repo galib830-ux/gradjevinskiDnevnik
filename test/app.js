@@ -747,13 +747,19 @@ function renderJournalDetails(draft) {
   </div><div class="actions"><button type="submit" class="primary">Sačuvaj dnevnik</button><button type="button" data-act="cancelForms">Otkaži</button></div></form>`;
 }
 
+function pageIcon(name){
+ const paths={print:'<path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6zM17 12h2"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m9 10 6-3m-6 7 6 3"/>',email:'<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m3 6 9 7 9-7"/>',plus:'<path d="M12 5v14M5 12h14"/>',more:'<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>',eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',edit:'<path d="m15 5 4 4M4 20l4-1L21 6l-4-4L4 15z"/>',copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>',trash:'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>'};
+ return '<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+(paths[name]||'')+'</svg>';
+}
 function entryRow(entry) {
-  return `<article class="list-item"><div><div class="list-title">Strana ${entry.number} · ${formatDate(entry.date)} ${isWeekend(entry.date) ? '<span class="pill">Vikend</span>' : ''}</div><div class="list-summary">${esc(entry.work || 'Opis rada nije unet.')}</div></div><div class="list-actions"><button type="button" data-act="viewEntry" data-id="${entry.id}">Pregledaj</button><button type="button" data-act="editEntry" data-id="${entry.id}">Izmeni</button><button type="button" data-act="duplicateEntry" data-id="${entry.id}">Kopiraj</button><button type="button" data-act="deleteEntry" data-id="${entry.id}" class="danger">Obriši</button></div></article>`;
+ const id=esc(entry.id);
+ const items=[['viewEntry','eye','Pregledaj list'],['editEntry','edit','Izmeni list'],['duplicateEntry','copy','Kopiraj list'],['downloadEntry','download','Preuzmi list kao PDF'],['deleteEntry','trash','Obriši list']];
+ return `<article class="entry-line"><button type="button" class="entry-open" data-act="viewEntry" data-id="${id}"><span class="entry-number"><small>LIST</small><strong>${esc(entry.number)}</strong></span><span class="entry-date"><strong>${formatDate(entry.date)}</strong><small>${esc(weekday(entry.date))}</small></span><span class="entry-description">${esc(entry.work||'Opis rada nije unet.')}</span></button><details class="entry-menu"><summary aria-label="Opcije lista ${esc(entry.number)}" title="Opcije lista">${pageIcon('more')}</summary><div class="entry-menu-items">${items.map(([act,icon,label])=>`<button type="button" data-act="${act}" data-id="${id}" class="${act==='deleteEntry'?'entry-delete':''}">${pageIcon(icon)}<span>${label}</span></button>`).join('')}</div></details></article>`;
 }
 
 const exportLabels={print:'Štampaj',download:'Preuzmi PDF',share:'Podeli PDF',email:'Pošalji e-mailom'};
 function entryExportButtons(enabled){
- return Object.entries(exportLabels).map(([mode,label])=>`<button type="button" data-act="chooseExport" data-mode="${mode}"${enabled?'':' disabled'}>${label}</button>`).join('');
+ return Object.entries(exportLabels).map(([mode,label])=>`<button type="button" data-act="chooseExport" data-mode="${mode}"${enabled?'':' disabled'} title="${label}" aria-label="${label}">${pageIcon(mode)}<span>${label}</span></button>`).join('');
 }
 function chooseDiaryExport(journal,mode){
  if(!journal?.entries.length||!exportLabels[mode])return;
@@ -771,7 +777,7 @@ function renderEntries(project, journal) {
   const query = searchQuery.trim().toLocaleLowerCase('sr-Latn');
   let entries = orderedEntries(journal, sortMode === 'newest');
   if (query) entries = entries.filter(entry => [entry.number, entry.date, entry.work, entry.remarks, entry.machinery].join(' ').toLocaleLowerCase('sr-Latn').includes(query));
-  return `<section class="panel"><div class="page-heading"><div><p class="eyebrow">${esc(project.name)} · ${esc(journal.title)}</p><h1>Strane građevinskog dnevnika</h1><p class="muted">${journal.entries.length} sačuvanih strana. Štampa se ceo dnevnik ili izabrani raspon strana.</p></div><div class="actions tight">${entryExportButtons(journal.entries.length)}<button type="button" class="primary" data-go="new">Nova strana</button></div></div><div class="search-row"><label><span>Pretraga</span><input id="entrySearch" type="search" value="${esc(searchQuery)}" placeholder="Broj, datum ili opis rada"></label><label><span>Redosled</span><select id="entrySort"><option value="newest"${sortMode === 'newest' ? ' selected' : ''}>Najnovije prvo</option><option value="oldest"${sortMode === 'oldest' ? ' selected' : ''}>Najstarije prvo</option></select></label></div>${entries.length ? `<div class="list">${entries.map(entryRow).join('')}</div>` : '<div class="empty">Nema sačuvanih strana.</div>'}</section>`;
+  return `<section class="panel entry-overview"><div class="entry-heading"><p class="eyebrow">Moji dnevnici / ${esc(project.name)}</p><h1>${esc(journal.title)}</h1><p class="muted">${esc(journal.trade || "Građevinski dnevnik")}</p><div class="entry-meta"><span class="status-badge ${journal.status==="finished"?"finished":""}">${journal.status==="finished"?"Arhiviran":"Aktivan"}</span><span class="muted">${journal.entries.length} popunjenih listova</span></div></div><div class="entry-toolbar"><button type="button" class="primary entry-new" data-go="new">${pageIcon("plus")} Novi list</button>${entryExportButtons(journal.entries.length)}</div><div class="search-row"><label><span>Pretraga</span><input id="entrySearch" type="search" value="${esc(searchQuery)}" placeholder="Broj, datum ili opis rada"></label><label><span>Redosled</span><select id="entrySort"><option value="newest"${sortMode === 'newest' ? ' selected' : ''}>Najnovije prvo</option><option value="oldest"${sortMode === 'oldest' ? ' selected' : ''}>Najstarije prvo</option></select></label></div>${entries.length ? `<div class="entry-list"><div class="entry-list-caption">${sortMode==="newest"?"Najnoviji listovi":"Najstariji listovi"} · ${entries.length}</div><div class="entry-table-head"><span>List</span><span>Datum</span><span>Opis rada</span><span></span></div>${entries.map(entryRow).join('')}</div>` : '<div class="empty">Nema sačuvanih strana.</div>'}</section>`;
 }
 
 function smallInput(name, value, type = 'text', extra = '') {
@@ -1019,6 +1025,8 @@ function rangeValues() {
 }
 
 document.addEventListener('click', event => {
+  const currentMenu=event.target.closest('.entry-menu');
+  document.querySelectorAll('.entry-menu[open]').forEach(menu=>{if(menu!==currentMenu||event.target.closest('.entry-menu-items button'))menu.open=false;});
   const button = event.target.closest('button');
   if (!button) return;
   if (button.dataset.account) {
@@ -1202,6 +1210,9 @@ document.addEventListener('click', event => {
     projectDraft = null;
     journalDraft = null;
     render();
+  } else if (action === 'downloadEntry' && journal) {
+    const entry=journal.entries.find(item=>item.id===id);
+    if(entry)exportDiaryPdf(project,journal,'range','download',{from:entry.number,to:entry.number});
   } else if (action === 'viewEntry' && journal) {
     const entry = journal.entries.find(item => item.id === id);
     if (entry) { printMode = 'range'; printFrom = entry.number; printTo = entry.number; go('print'); }
