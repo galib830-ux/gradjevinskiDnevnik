@@ -387,10 +387,10 @@ function nextNumber(journal) {
   return Math.max(Number(journal.first || 1) - 1, Number(journal.lastNumber || 0), ...journal.entries.map(entry => Number(entry.number) || 0)) + 1;
 }
 
-function totalWorkers(entry) {
-  return ['constructionWorkers', 'craftWorkers', 'technicalStaff', 'otherWorkers']
-    .reduce((sum, key) => sum + (Number.parseInt(entry?.[key], 10) || 0), 0);
-}
+const STAFF_KEYS = ['constructionWorkers','craftWorkers','technicalStaff','otherWorkers'];
+function staffKey(index,key) {return index===1?key:'shift'+index+key[0].toUpperCase()+key.slice(1);}
+function shiftTotal(entry,index) {const values=STAFF_KEYS.map(key=>entry[staffKey(index,key)]);return values.some(v=>v!==''&&v!=null)?values.reduce((sum,v)=>sum+(Number.parseInt(v,10)||0),0):'';}
+function totalWorkers(entry) {return [1,2,3].reduce((sum,index)=>sum+Number(shiftTotal(entry,index)),0);}
 
 function calculatedHours(from, to) {
   if (!/^\d{2}:\d{2}$/.test(from || '') || !/^\d{2}:\d{2}$/.test(to || '')) return '';
@@ -413,6 +413,7 @@ function suggestedEntry(journal) {
     constructionWorkers: source.constructionWorkers || '', craftWorkers: source.craftWorkers || '',
     technicalStaff: source.technicalStaff || '', otherWorkers: source.otherWorkers || '',
     machinery: source.machinery || '',
+    ...Object.fromEntries([2,3].flatMap(index=>[...STAFF_KEYS,'machinery'].map(key=>[staffKey(index,key),source[staffKey(index,key)]??'']))),
     weather1Time: '08:00', weather1Temp: '', weather1Desc: '',
     weather2Time: '12:00', weather2Temp: '', weather2Desc: '',
     weather3Time: '16:00', weather3Temp: '', weather3Desc: '',
@@ -569,7 +570,7 @@ function renderInvestors() {
 }
 
 function renderInvestorForm(investor) {
-  return `<form id="investorForm" class="panel form-panel" novalidate><div class="page-heading"><div><p class="eyebrow">${investor.id ? 'Izmena investitora' : 'Novi investitor'}</p><h2>Podaci investitora</h2></div></div><div class="grid"><label><span>Firma <b class="required">*</b></span><select name="companyId" required>${state.companies.map(company => `<option value="${company.id}"${company.id === (investor.companyId || state.activeCompanyId) ? ' selected' : ''}>${esc(company.name)}</option>`).join('')}</select></label><label><span>Naziv investitora <b class="required">*</b></span><input name="name" required value="${esc(investor.name || '')}"></label><label><span>PIB</span><input name="pib" value="${esc(investor.pib || '')}"></label><label><span>Adresa</span><input name="address" value="${esc(investor.address || '')}"></label></div><div class="actions"><button type="submit" class="primary">Sačuvaj investitora</button><button type="button" data-act="cancelForms">Otkaži</button></div></form>`;
+  return `<form id="investorForm" class="panel form-panel" novalidate><div class="page-heading"><div><p class="eyebrow">${investor.id ? 'Izmena investitora' : 'Novi investitor'}</p><h2>Podaci investitora</h2></div></div><div class="grid"><label><span>Firma <b class="required">*</b></span><select name="companyId" required>${state.companies.map(company => `<option value="${company.id}"${company.id === (investor.companyId || state.activeCompanyId) ? ' selected' : ''}>${esc(company.name)}</option>`).join('')}</select></label><label><span>Naziv investitora <b class="required">*</b></span><input name="name" required value="${esc(investor.name || '')}"></label><label><span>PIB</span><input name="pib" value="${esc(investor.pib || '')}"></label><label><span>Adresa</span><input name="address" value="${esc(investor.address || '')}"></label><label><span>Mesto</span><input name="city" value="${esc(investor.city || '')}"></label></div><div class="actions"><button type="submit" class="primary">Sačuvaj investitora</button><button type="button" data-act="cancelForms">Otkaži</button></div></form>`;
 }
 
 function renderJournals() {
@@ -686,6 +687,7 @@ function renderJournalForm(draft) {
     field('Investitor', 'investorName', values.investorName, 'diaryInvestors', true) +
     field('PIB investitora', 'investorPib', investor?.pib) +
     field('Adresa investitora', 'investorAddress', investor?.address) +
+    field('Mesto investitora', 'investorCity', investor?.city) +
     field('Objekat', 'projectName', values.projectName, 'diaryProjects', true) +
     field('Mesto / lokacija', 'projectLocation', project?.location) +
     `</div><datalist id="diaryCompanies">${options(state.companies)}</datalist><datalist id="diaryInvestors">${options(choices.investors)}</datalist><datalist id="diaryProjects">${options(choices.projects)}</datalist><p class="muted">Kucajte naziv i izaberite postojeći podatak. Novi nazivi se dodaju tek kada sačuvate dnevnik. Podaci postojećih zapisa ostaju sačuvani.</p><h3>Podaci dnevnika</h3><div class="grid">`;
@@ -697,16 +699,16 @@ function renderJournalForm(draft) {
 function updateUnifiedChoices(form, changed) {
   const set = (name, value) => { form.elements[name].value = value || ''; };
   if (changed === 'companyName') {
-    ['investorName','investorPib','investorAddress','projectName','projectLocation'].forEach(name => set(name,''));
+    ['investorName','investorPib','investorAddress','investorCity','projectName','projectLocation'].forEach(name => set(name,''));
   } else if (changed === 'investorName') ['projectName','projectLocation'].forEach(name => set(name,''));
   const choices = unifiedChoices(formObject(form));
   if (changed === 'companyName') {set('companyPib',choices.company?.pib);set('companyAddress',choices.company?.address);}
-  if (changed === 'companyName' || changed === 'investorName') {set('investorPib',choices.investor?.pib);set('investorAddress',choices.investor?.address);}
+  if (changed === 'companyName' || changed === 'investorName') {set('investorPib',choices.investor?.pib);set('investorAddress',choices.investor?.address);set('investorCity',choices.investor?.city);}
   if (['companyName','investorName','projectName'].includes(changed)) set('projectLocation',choices.project?.location);
   for (const [list, rows] of [['diaryInvestors', choices.investors], ['diaryProjects', choices.projects]]) {
     $(list).innerHTML = rows.map(item => `<option value="${esc(item.name)}"></option>`).join('');
   }
-  for (const [record, fields] of [[choices.company,['companyPib','companyAddress']],[choices.investor,['investorPib','investorAddress']],[choices.project,['projectLocation']]]) fields.forEach(name => {form.elements[name].readOnly = !!record;});
+  for (const [record, fields] of [[choices.company,['companyPib','companyAddress']],[choices.investor,['investorPib','investorAddress','investorCity']],[choices.project,['projectLocation']]]) fields.forEach(name => {form.elements[name].readOnly = !!record;});
 }
 function createUnifiedJournal(values) {
   for (const key of ['companyName','investorName','projectName','title']) {
@@ -714,10 +716,10 @@ function createUnifiedJournal(values) {
   }
   const choices = unifiedChoices(values);
   const company = choices.company || normalizeCompany({id:uid(),name:values.companyName.trim(),pib:values.companyPib,address:values.companyAddress});
-  const investor = choices.investor || normalizeInvestor({id:uid(),companyId:company.id,name:values.investorName.trim(),pib:values.investorPib,address:values.investorAddress});
+  const investor = choices.investor || normalizeInvestor({id:uid(),companyId:company.id,name:values.investorName.trim(),pib:values.investorPib,address:values.investorAddress,city:values.investorCity});
   const project = choices.project || normalizeProject({id:uid(),companyId:company.id,investorId:investor.id,investor:investor.name,name:values.projectName.trim(),location:values.projectLocation,journals:[]});
   const fields = {};
-  for (const key of ['title','trade','contract','offer','responsible','supervision','designer','start','first','status','note']) fields[key] = values[key];
+  for (const key of ['title','trade','contract','offer','keeper','responsible','supervision','designer','start','first','status','note']) fields[key] = values[key];
   const journal = normalizeJournal({...fields,id:uid(),contractor:company.name,entries:[],lastNumber:Math.max(1,Number(values.first)||1)-1});
   if (!choices.company) state.companies.push(company);
   if (!choices.investor) state.investors.push(investor);
@@ -734,6 +736,7 @@ function renderJournalDetails(draft) {
     <label><span>Broj ugovora</span><input name="contract" value="${esc(journal.contract || '')}"></label>
     <label><span>Broj ponude</span><input name="offer" value="${esc(journal.offer || '')}"></label>
     <label><span>Izvođač radova</span><input name="contractor" value="${esc(journal.contractor || 'KST')}"></label>
+    <label><span>Vodi dnevnik (ime i prezime)</span><input name="keeper" value="${esc(journal.keeper || '')}"></label>
     <label><span>Odgovorni izvođač radova</span><input name="responsible" value="${esc(journal.responsible || '')}"></label>
     <label><span>Stručni nadzor</span><input name="supervision" value="${esc(journal.supervision || '')}"></label>
     <label><span>Odgovorni projektant</span><input name="designer" value="${esc(journal.designer || '')}"></label>
@@ -770,7 +773,7 @@ function renderEntryForm(project, journal) {
     <div class="page-heading"><div><p class="eyebrow">${esc(project.name)} · ${esc(journal.title)}</p><h1>${editingEntryId ? 'Izmena' : 'Nova'} strana br. ${number}</h1><p id="dateHint" class="muted"></p></div><div class="form-heading-actions">${previous ? `<button type="button" class="secondary mobile-reference-button" data-act="togglePrevious">Pogledaj prethodnu stranu ${previous.number}</button>` : ''}${!editingEntryId && previous ? '<button type="button" data-act="fillFromLatest">Popuni iz prethodne strane</button>' : ''}</div></div>
     <section class="form-section"><h2>Osnovno</h2><div class="grid"><label><span>Datum <b class="required">*</b></span><input name="date" type="date" required value="${esc(entry.date)}"></label><div id="weekendWarning" class="warning" hidden>Izabrani datum je subota ili nedelja. Možete ga sačuvati ako se tog dana radilo.</div></div></section>
     <section class="form-section"><h2>Radno vreme</h2><div class="compact-table"><div class="compact-row compact-head"><span>Smena</span><span>Od</span><span>Do</span><span>Ukupno časova</span></div>${[1,2,3].map(index => `<div class="compact-row"><strong>${['I','II','III'][index-1]}</strong>${smallInput(`shift${index}From`, entry[`shift${index}From`], 'time')}${smallInput(`shift${index}To`, entry[`shift${index}To`], 'time')}${smallInput(`shift${index}Hours`, entry[`shift${index}Hours`], 'number', 'min="0" step="0.5"')}</div>`).join('')}</div></section>
-    <section class="form-section"><h2>Radnici i mehanizacija</h2><div class="grid four staff-grid"><label><span>Građevinski radnici</span>${smallInput('constructionWorkers', entry.constructionWorkers, 'number', 'min="0" data-staff')}</label><label><span>Zanatlije / monteri</span>${smallInput('craftWorkers', entry.craftWorkers, 'number', 'min="0" data-staff')}</label><label><span>Tehničko osoblje</span>${smallInput('technicalStaff', entry.technicalStaff, 'number', 'min="0" data-staff')}</label><label><span>Ostali</span>${smallInput('otherWorkers', entry.otherWorkers, 'number', 'min="0" data-staff')}</label><label><span>Ukupno</span><input id="totalWorkers" value="${totalWorkers(entry)}" readonly></label><label class="span-three"><span>Mehanizacija / alat</span><input name="machinery" value="${esc(entry.machinery || '')}" placeholder="Po potrebi; može ostati prazno"></label></div></section>
+    <section class="form-section"><h2>Radnici i mehanizacija</h2>${[1,2,3].map(index=>`<div class="shift-staff"><h3>${['I','II','III'][index-1]} smena</h3><div class="grid four staff-grid">${STAFF_KEYS.map((key,i)=>`<label><span>${['Građevinski radnici','Zanatlije / monteri','Tehničko osoblje','Ostali'][i]}</span>${smallInput(staffKey(index,key),entry[staffKey(index,key)],'number','min="0" data-staff="'+index+'"')}</label>`).join('')}<label><span>Ukupno</span><input id="totalWorkers${index}" value="${shiftTotal(entry,index)}" readonly></label><label class="span-three"><span>Mehanizacija / alat</span><input name="${staffKey(index,'machinery')}" value="${esc(entry[staffKey(index,'machinery')]||'')}"></label></div></div>`).join('')}</section>
     <section class="form-section"><h2>Temperatura i vreme</h2><div class="weather-inputs"><div class="weather-input-row weather-head"><span>Vreme merenja</span><span>Temperatura °C</span><span>Vremenske prilike</span></div>${[1,2,3].map(index => `<div class="weather-input-row">${smallInput(`weather${index}Time`, entry[`weather${index}Time`], 'time')}${smallInput(`weather${index}Temp`, entry[`weather${index}Temp`], 'text', 'inputmode="decimal"')}${smallInput(`weather${index}Desc`, entry[`weather${index}Desc`], 'text', 'placeholder="Sunčano, oblačno, kiša…"')}</div>`).join('')}</div></section>
     <section class="form-section"><h2>Opis rada i primedbe</h2><div class="work-grid"><label><span>Opis rada <b class="required">*</b></span><textarea class="tall" name="work" required placeholder="Šta je rađeno, gde, u kojoj količini i fazi…">${esc(entry.work || '')}</textarea></label><label><span>Primedbe</span><textarea class="tall" name="remarks" placeholder="Nalozi nadzora, zastoji, kontrole, izmene…">${esc(entry.remarks || '')}</textarea></label></div></section>
     <div class="actions entry-finish-actions"><button type="button" class="primary" data-act="saveAndNew">Nova strana</button><button type="button" data-act="saveAndExit">Izađi</button><span class="muted">Oba dugmeta automatski čuvaju trenutnu stranu.</span></div>
@@ -808,23 +811,22 @@ function shiftRow(entry, index) {
   return `<div class="shift-line"><b>${label} smena</b><span>od ${esc(entry[`shift${index}From`] || '—')}</span><span>do ${esc(entry[`shift${index}To`] || '—')}</span><span>${esc(entry[`shift${index}Hours`] || '—')} čas.</span></div>`;
 }
 
-function journalSheet(project, journal, entry) {
-  return `<article class="journal-sheet">
-    <div class="sheet-top">
-      <div class="sheet-ident"><div><b>IZVOĐAČ RADOVA</b><span>${esc(journal.contractor || '—')}</span></div><div><b>OBJEKAT</b><span>${esc(project.name || '—')}</span></div><div><b>MESTO</b><span>${esc(project.location || '—')}</span></div></div>
-      <div class="sheet-contract"><div><b>INVESTITOR</b><span>${esc(project.investor || '—')}</span></div><div><b>UGOVOR</b><span>${esc(journal.contract || '—')}</span></div><div><b>PONUDA</b><span>${esc(journal.offer || '—')}</span></div></div>
-      <div class="sheet-title"><h1>GRAĐEVINSKI DNEVNIK</h1><div><b>DAN</b><span>${esc(weekday(entry.date))}</span><b>DATUM</b><span>${esc(formatDate(entry.date))}</span></div><div class="sheet-number">STRANA <strong>${entry.number}</strong></div></div>
-    </div>
-    <div class="sheet-meta">
-      <div class="shift-box"><h3>RADNO VREME</h3>${[1,2,3].map(index => shiftRow(entry, index)).join('')}</div>
-      <div class="staff-box"><table><thead><tr><th>Smena</th><th>Građ. radnici</th><th>Zanatlije</th><th>Tehn. osoblje</th><th>Ostali</th><th>Ukupno</th></tr></thead><tbody><tr><td>I</td><td>${esc(entry.constructionWorkers || '0')}</td><td>${esc(entry.craftWorkers || '0')}</td><td>${esc(entry.technicalStaff || '0')}</td><td>${esc(entry.otherWorkers || '0')}</td><td>${totalWorkers(entry)}</td></tr></tbody></table></div>
-      <div class="machinery-box"><h3>MEHANIZACIJA / ALAT</h3><p>${esc(entry.machinery || '—')}</p></div>
-      <div class="weather-box"><div class="weather-title"><span>Temperatura</span><span>Vreme</span></div>${[1,2,3].map(index => weatherRow(entry, index)).join('')}</div>
-    </div>
-    <div class="sheet-section-head"><div>O P I S &nbsp; R A D A</div><div>P R I M E D B E</div></div>
-    <div class="sheet-body"><div class="lined-text">${esc(entry.work || '—')}</div><div class="lined-text">${esc(entry.remarks || '—')}</div></div>
-    <div class="sheet-footer"><div><b>VRSTA RADOVA</b><span>${esc(journal.trade || '—')}</span></div><div><b>IZVOĐAČ / RUKOVODILAC RADOVA</b><span>${esc(journal.responsible || '—')}</span></div><div><b>NADZORNI ORGAN</b><span>${esc(journal.supervision || '—')}</span></div></div>
-  </article>`;
+function journalSheet(project,journal,entry) {
+ const investor=projectInvestor(project),company=projectCompany(project);
+ const blank=v=>esc(v??'');
+ const rules=Array.from({length:19},()=>'<div class="journal-rule"></div>').join('');
+ return `<article class="journal-sheet original-sheet">
+ <div class="original-frame">
+ <div class="original-top"><div class="original-ident"><div>Izvođač radova: <u>${blank([journal.contractor||company?.name,company?.address].filter(Boolean).join(', '))}</u></div><div>Objekat: <u>${blank(project.name)}</u></div><div>Mesto: <u>${blank(project.location)}</u></div></div>
+ <div class="original-investor">Investitor: <u>${blank([investor?.name||project.investor,investor?.address,investor?.city].filter(Boolean).join(', '))}</u></div>
+ <div class="original-title"><strong>GRAĐEVINSKI DNEVNIK</strong><div>Dan: <u>${blank(weekday(entry.date))}</u> Datum: <u>${blank(formatDate(entry.date))}</u></div></div><div class="original-number">${String(entry.number).padStart(2,'0')}</div></div>
+ <div class="original-meta"><div class="original-hours"><div>Radno vreme:</div><div class="original-shifts">${[1,2,3].map(i=>`<div><span>${['I','II','III'][i-1]} Smena od</span><u>${blank(entry['shift'+i+'From'])}</u><span>do</span><u>${blank(entry['shift'+i+'To'])}</u><span>ukupno</span><u>${blank(entry['shift'+i+'Hours'])}</u><span>čas.</span></div>`).join('')}</div></div>
+ <table class="original-staff"><colgroup><col style="width:13%"><col style="width:8%"><col style="width:8%"><col style="width:9%"><col style="width:8%"><col style="width:16%"><col style="width:38%"></colgroup><thead><tr><th rowspan="2">Smena</th><th colspan="5">Broj radnika</th><th rowspan="2">Mehanizacija</th></tr><tr><th>građ.<br>radn.</th><th>zanat.</th><th>teh.<br>osob.</th><th>ostali</th><th>ukupno</th></tr></thead><tbody>${[1,2,3].map(i=>`<tr><td><b>${['I','II','III'][i-1]}</b></td>${STAFF_KEYS.map(k=>`<td>${blank(entry[staffKey(i,k)])}</td>`).join('')}<td>${shiftTotal(entry,i)}</td><td>${blank(entry[staffKey(i,'machinery')])}</td></tr>`).join('')}</tbody></table>
+ <div class="original-weather"><div class="original-weather-label"><span>Temperatura</span><span>Vreme</span></div>${[1,2,3].map(i=>`<div class="original-weather-row"><span>U <u>${blank(entry['weather'+i+'Time'])}</u> čas. <u>${entry['weather'+i+'Temp']!==''&&entry['weather'+i+'Temp']!=null?blank(entry['weather'+i+'Temp'])+'°':''}</u></span><div><u>${blank(entry['weather'+i+'Desc'])}</u><small>${['(sunčano, oblačno, kiša)','(brzina vetra)','(nivo podz. voda)'][i-1]}</small></div></div>`).join('')}</div></div>
+ <div class="original-head"><div>O P I S &nbsp; R A D A</div><div>P R I M E D B E</div></div>
+ <div class="original-body"><div class="journal-rules" aria-hidden="true">${rules}</div><div class="original-work">${blank(entry.work)}</div><div class="original-remarks">${blank(entry.remarks)}</div></div>
+ <div class="original-footer"><div>Vodi dnevnik: ${blank(journal.keeper)}</div><div>Izvođač - Rukovodilac radova: ${blank(journal.responsible)}</div><div>Nadzorni organ: ${blank(journal.supervision)}</div></div></div>
+ <div class="original-form-code">Obrazac: KMV-713.28/03</div></article>`;
 }
 
 function renderBackup() {
@@ -854,8 +856,7 @@ function updateDateHint() {
 }
 
 function updateTotalWorkers() {
-  const total = [...document.querySelectorAll('[data-staff]')].reduce((sum, input) => sum + (Number.parseInt(input.value, 10) || 0), 0);
-  if ($('totalWorkers')) $('totalWorkers').value = total;
+ for(const index of [1,2,3]){const inputs=[...document.querySelectorAll('[data-staff="'+index+'"]')];const total=$('totalWorkers'+index);if(total)total.value=inputs.some(x=>x.value!=='')?inputs.reduce((sum,x)=>sum+(Number.parseInt(x.value,10)||0),0):'';}
 }
 
 function updateShiftHours(inputName) {
