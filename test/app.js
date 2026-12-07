@@ -931,7 +931,7 @@ function journalSheet(project,journal,entry) {
  <div class="original-weather"><div class="original-weather-label"><span>Temperatura</span><span>Vreme</span></div>${[1,2,3].map(i=>`<div class="original-weather-row"><span>U <u>${blank(entry['weather'+i+'Time'])}</u> čas. <u>${entry['weather'+i+'Temp']!==''&&entry['weather'+i+'Temp']!=null?blank(entry['weather'+i+'Temp'])+'°':''}</u></span><div><u>${blank(entry['weather'+i+'Desc'])}</u><small>${['(sunčano, oblačno, kiša)','(brzina vetra)','(nivo podz. voda)'][i-1]}</small></div></div>`).join('')}</div></div>
  <div class="original-head"><div>O P I S &nbsp; R A D A</div><div>P R I M E D B E</div></div>
  <div class="original-body"><div class="journal-rules" aria-hidden="true">${rules}</div><div class="original-work">${blank(entry.work)}</div><div class="original-remarks">${blank(entry.remarks)}</div></div>
- <div class="original-footer"><div>Vodi dnevnik: ${blank(journal.keeper)}</div><div>Izvođač - Rukovodilac radova: ${blank(journal.responsible)}</div><div>Nadzorni organ: ${blank(journal.supervision)}</div></div></div>
+ <div class="original-footer"><div><span>Vodi dnevnik:</span><span class="original-signatory">${blank(journal.keeper)}</span></div><div><span>Izvođač - Rukovodilac radova:</span><span class="original-signatory">${blank(journal.responsible)}</span></div><div><span>Nadzorni organ:</span><span class="original-signatory">${blank(journal.supervision)}</span></div></div></div>
  <div class="original-form-code">Obrazac: KMV-713.28/03</div></article>`;
 }
 
