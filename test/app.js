@@ -472,6 +472,7 @@ function render() {
   else if (tab === 'settings') view.innerHTML = renderSettings();
   if ($('journalForm')?.elements.companyName) updateUnifiedChoices($('journalForm'), '');
   updateDateHint();
+  if(tab==='new')initPdfLineLimits();
   if(tab==='preview')setupSheetZoom();
   if (tab === 'new' && !editingEntryId) window.setTimeout(() => document.querySelector('#entryForm [name="work"]')?.focus(), 40);
 }
@@ -989,10 +990,41 @@ function notifySavedEntry(number) {
  };
  check();
 }
+// Measure using the actual PDF font, column widths and wrapping, not character counts.
+function pdfTextLines(value,field){
+ if(!value)return 0;
+ const sheet=document.createElement('article');sheet.className='journal-sheet original-sheet';
+ sheet.style.cssText='position:fixed;left:-20000px;top:0;visibility:hidden;pointer-events:none;margin:0;';
+ const body=document.createElement('div');body.className='original-body';body.style.minHeight='0';body.style.alignItems='start';
+ const work=document.createElement('div'),remarks=document.createElement('div');work.className='original-work';remarks.className='original-remarks';
+ const cell=field==='remarks'?remarks:work;cell.textContent=String(value)+(String(value).endsWith('\n')?'\u200b':'');
+ body.append(work,remarks);sheet.append(body);document.body.append(sheet);
+ const lines=Math.ceil((cell.getBoundingClientRect().height-.05)/parseFloat(getComputedStyle(cell).lineHeight));sheet.remove();return lines;
+}
+const pdfAccepted=new WeakMap();
+function pdfLineStatus(field, rejected=false){
+ const lines=pdfTextLines(field.value,field.name);
+ let hint=field.parentElement.querySelector('.pdf-line-status');
+ if(!hint){hint=document.createElement('small');hint.className='pdf-line-status';hint.setAttribute('aria-live','polite');field.after(hint);}
+ hint.classList.toggle('limit-warning',lines>=17||rejected);
+ hint.textContent=rejected?'Tekst nije dodat: nema dovoljno prostora. Sačuvajte list i nastavite na novom.':lines>19?lines+' / 19 linija — skratite tekst pre završetka lista.':lines+' / 19 linija · '+(19-lines)+' slobodno'+(lines===19?' — nastavite na novom listu.':lines>=17?' — približavate se kraju lista.':'');
+ return lines;
+}
+function initPdfLineLimits(){
+ document.querySelectorAll('#entryForm textarea[name="work"],#entryForm textarea[name="remarks"]').forEach(field=>{pdfAccepted.set(field,{value:field.value,lines:pdfLineStatus(field)});});
+}
+function enforcePdfLineLimit(field){
+ const previous=pdfAccepted.get(field)||{value:'',lines:0},lines=pdfTextLines(field.value,field.name);
+ if(lines>19&&lines>=previous.lines&&field.value!==previous.value){
+   field.value=previous.value;pdfLineStatus(field,true);return false;
+ }
+ pdfAccepted.set(field,{value:field.value,lines});pdfLineStatus(field);return true;
+}
 function saveCurrentEntry() {
   const form = $('entryForm');
   const journal = activeJournal();
   if (!form || !journal) return null;
+  for(const field of [form.elements.work,form.elements.remarks]){if(field&&pdfLineStatus(field)>19){field.closest('details')?.setAttribute('open','');field.focus();setStatus('Tekst prelazi 19 linija. Skratite ga pre završetka lista.');return null;}}
   const values = formObject(form);
   if (!values.date) values.date = today();
   if (editingEntryId) {
@@ -1545,6 +1577,7 @@ document.addEventListener('change', async event => {
 
 document.addEventListener('input', event => {
   const target = event.target;
+  if(target.matches('#entryForm textarea[name="work"],#entryForm textarea[name="remarks"]')&&!enforcePdfLineLimit(target))return;
   if (target.closest('#journalForm') && ['companyName','investorName','projectName'].includes(target.name)) {
     updateUnifiedChoices(target.form, target.name);
     return;
