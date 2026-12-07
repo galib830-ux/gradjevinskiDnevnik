@@ -639,3 +639,6 @@ label { color: #52525b; font-size: .82rem; font-weight: 620; }
 
 @media screen and (min-width:821px) and (pointer:fine){.sheet-zoom-toolbar{display:none}.sheet-viewport{background:transparent;border-radius:0}.sheet-scale-space{margin:0}}
 @media screen and (min-width:821px) and (min-height:601px){.sheet-zoom-toolbar{display:none}.sheet-viewport{background:transparent;border-radius:0}.sheet-scale-space{margin:0}}
+
+.sheet-page-navigation{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0;padding:8px 12px;border:1px solid #e2e8f0;border-radius:10px;background:#fff}.sheet-page-navigation>div{display:grid;text-align:center;gap:2px}.sheet-page-navigation small{font-size:12px;color:#64748b}.sheet-nav-arrow{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px}.sheet-nav-arrow:disabled{opacity:.35;cursor:default}@media(max-width:600px){.sheet-nav-arrow span{display:none}.sheet-nav-arrow{min-width:44px;padding:8px}.sheet-page-navigation{padding:6px 8px}}
+@media print{.sheet-page-navigation{display:none!important}}
