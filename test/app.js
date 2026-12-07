@@ -543,9 +543,9 @@ function renderDashboard() {
   ];
   return `<div class="smart-dashboard"><div class="page-heading"><div><p class="eyebrow">Pregled vašeg naloga</p><h1>${window.SmartCloud.fullName ? `Zdravo, ${esc(window.SmartCloud.fullName)}!` : 'Radna površina'}</h1><p class="muted">Svi vaši izvođači, objekti i dnevnici na jednom mestu.</p></div><button type="button" class="primary" data-act="quickNewJournal">Novi dnevnik</button></div>
     <section class="stats-grid" aria-label="Statistika naloga">${stats.map(([label,value,icon]) => `<article class="stat-card"><div class="stat-label"><small>${label}</small>${navIcon(icon)}</div><strong>${value}</strong></article>`).join('')}</section>
-    <section class="panel recent-diaries"><div class="page-heading"><div><h2>Poslednje korišćeni dnevnici</h2><p class="muted">Nastavite tamo gde ste stali.</p></div><button type="button" data-go="journals">Svi dnevnici</button></div>
+    <section class="panel recent-diaries"><div class="page-heading"><div><h2>Poslednje korišćeni dnevnici</h2><p class="muted">Otvorite dnevnik i pregledajte sačuvane listove.</p></div><button type="button" data-go="journals">Svi dnevnici</button></div>
     <div class="dashboard-toolbar"><label><span>Pretraga dnevnika</span><input id="dashboardSearch" type="search" value="${esc(dashboardSearch)}" placeholder="Naziv, izvođač, objekat ili ugovor"></label><label><span>Aktivna firma za novi dnevnik</span><select id="activeCompanySelect">${state.companies.map(item => `<option value="${esc(item.id)}"${item.id === state.activeCompanyId ? ' selected' : ''}>${esc(item.name)}</option>`).join('')}</select></label></div>
-    ${recent.length ? `<div class="recent-list">${recent.map(({project,journal})=>`<article class="recent-row"><div class="recent-icon">${navIcon('journals')}</div><div class="recent-info"><h3>${esc(journal.title)}</h3><p>${esc(projectCompany(project)?.name || '—')} · ${esc(project.name)}</p><small>${esc(journal.trade || '—')} · Ugovor: ${esc(journal.contract || '—')} · ${journal.entries.length} listova</small></div><div class="recent-meta"><span class="status-badge ${journal.status === 'finished' ? 'finished' : ''}">${journal.status === 'finished' ? 'Arhiviran' : 'Aktivan'}</span><small>${formatDate(journalActivity(journal).slice(0,10))}</small></div><button type="button" class="${journal.status === 'finished' ? '' : 'primary'}" data-act="${journal.status === 'finished' ? 'openJournal' : 'continueDiary'}" data-id="${esc(journal.id)}">${journal.status === 'finished' ? 'Pregledaj' : 'Nastavi popunjavanje'}</button></article>`).join('')}</div>` : `<div class="empty"><h3>${query ? 'Nema rezultata pretrage' : 'Vaš prvi dnevnik počinje ovde'}</h3><p>${query ? 'Pokušajte drugi naziv, objekat ili ugovor.' : 'Kreirajte dnevnik i počnite da vodite evidenciju radova.'}</p>${query ? '' : '<button type="button" class="primary" data-act="quickNewJournal">Novi dnevnik</button>'}</div>`}
+    ${recent.length ? `<div class="recent-list">${recent.map(({project,journal})=>`<article class="recent-row"><div class="recent-icon">${navIcon('journals')}</div><div class="recent-info"><h3>${esc(journal.title)}</h3><p>${esc(projectCompany(project)?.name || '—')} · ${esc(project.name)}</p><small>${esc(journal.trade || '—')} · Ugovor: ${esc(journal.contract || '—')} · ${journal.entries.length} listova</small></div><div class="recent-meta"><span class="status-badge ${journal.status === 'finished' ? 'finished' : ''}">${journal.status === 'finished' ? 'Arhiviran' : 'Aktivan'}</span><small>${formatDate(journalActivity(journal).slice(0,10))}</small></div><button type="button" class="${journal.status === 'finished' ? '' : 'primary'}" data-act="${journal.status === 'finished' ? 'openJournal' : 'continueDiary'}" data-id="${esc(journal.id)}">Pregledaj listove</button></article>`).join('')}</div>` : `<div class="empty"><h3>${query ? 'Nema rezultata pretrage' : 'Vaš prvi dnevnik počinje ovde'}</h3><p>${query ? 'Pokušajte drugi naziv, objekat ili ugovor.' : 'Kreirajte dnevnik i počnite da vodite evidenciju radova.'}</p>${query ? '' : '<button type="button" class="primary" data-act="quickNewJournal">Novi dnevnik</button>'}</div>`}
     </section></div>`;
 }
 
@@ -594,7 +594,7 @@ function hierarchyJournalCard(project, journal) {
   const archived = journal.status === 'finished';
   const modified = journal.updatedAt ? new Date(journal.updatedAt) : null;
   const date = modified && !Number.isNaN(modified.getTime()) ? modified.toLocaleDateString('sr-Latn-RS') : '—';
-  return `<article class="diary-tile"><div class="diary-tile-top">${navIcon('journals')}<span class="status-badge ${archived ? 'finished' : ''}">${archived ? 'Arhiviran' : 'Aktivan'}</span></div><h2>${esc(journal.title)}</h2><p class="muted">${esc(journal.trade || 'Vrsta radova nije uneta')}</p><dl class="diary-facts"><div><dt>Ugovor</dt><dd>${esc(journal.contract || '—')}</dd></div><div><dt>Broj listova</dt><dd>${journal.entries.length}</dd></div><div><dt>Poslednja izmena</dt><dd>${esc(date)}</dd></div></dl><div class="diary-actions"><button type="button" class="primary" data-act="${archived ? 'openJournal' : 'continueDiary'}" data-id="${esc(journal.id)}">${archived ? 'Pregledaj listove' : 'Nastavi popunjavanje'}</button><button type="button" data-act="diaryPrint" data-id="${esc(journal.id)}"${journal.entries.length ? '' : ' disabled'}>Štampa</button><button type="button" data-act="diaryPdf" data-id="${esc(journal.id)}"${journal.entries.length ? '' : ' disabled'}>PDF</button><button type="button" data-act="archiveDiary" data-id="${esc(journal.id)}">${archived ? 'Vrati iz arhive' : 'Arhiviraj'}</button><button type="button" data-act="editJournal" data-id="${esc(journal.id)}">Podaci dnevnika</button></div></article>`;
+  return `<article class="diary-tile"><div class="diary-tile-top">${navIcon('journals')}<span class="status-badge ${archived ? 'finished' : ''}">${archived ? 'Arhiviran' : 'Aktivan'}</span></div><h2>${esc(journal.title)}</h2><p class="muted">${esc(journal.trade || 'Vrsta radova nije uneta')}</p><dl class="diary-facts"><div><dt>Ugovor</dt><dd>${esc(journal.contract || '—')}</dd></div><div><dt>Broj listova</dt><dd>${journal.entries.length}</dd></div><div><dt>Poslednja izmena</dt><dd>${esc(date)}</dd></div></dl><div class="diary-actions"><button type="button" class="primary" data-act="${archived ? 'openJournal' : 'continueDiary'}" data-id="${esc(journal.id)}">Pregledaj listove</button><button type="button" data-act="diaryPrint" data-id="${esc(journal.id)}"${journal.entries.length ? '' : ' disabled'}>Štampa</button><button type="button" data-act="diaryPdf" data-id="${esc(journal.id)}"${journal.entries.length ? '' : ' disabled'}>PDF</button><button type="button" data-act="archiveDiary" data-id="${esc(journal.id)}">${archived ? 'Vrati iz arhive' : 'Arhiviraj'}</button><button type="button" data-act="editJournal" data-id="${esc(journal.id)}">Podaci dnevnika</button></div></article>`;
 }
 function renderJournalBrowser(archived) {
   const browser = journalBrowsers[archived ? 'backup' : 'journals'];
@@ -748,7 +748,7 @@ function renderJournalDetails(draft) {
 }
 
 function entryRow(entry) {
-  return `<article class="list-item"><div><div class="list-title">Strana ${entry.number} · ${formatDate(entry.date)} ${isWeekend(entry.date) ? '<span class="pill">Vikend</span>' : ''}</div><div class="list-summary">${esc(entry.work || 'Opis rada nije unet.')}</div></div><div class="list-actions"><button type="button" data-act="editEntry" data-id="${entry.id}">Izmeni</button><button type="button" data-act="duplicateEntry" data-id="${entry.id}">Kopiraj</button><button type="button" data-act="deleteEntry" data-id="${entry.id}" class="danger">Obriši</button></div></article>`;
+  return `<article class="list-item"><div><div class="list-title">Strana ${entry.number} · ${formatDate(entry.date)} ${isWeekend(entry.date) ? '<span class="pill">Vikend</span>' : ''}</div><div class="list-summary">${esc(entry.work || 'Opis rada nije unet.')}</div></div><div class="list-actions"><button type="button" data-act="viewEntry" data-id="${entry.id}">Pregledaj</button><button type="button" data-act="editEntry" data-id="${entry.id}">Izmeni</button><button type="button" data-act="duplicateEntry" data-id="${entry.id}">Kopiraj</button><button type="button" data-act="deleteEntry" data-id="${entry.id}" class="danger">Obriši</button></div></article>`;
 }
 
 function renderEntries(project, journal) {
@@ -1004,7 +1004,7 @@ document.addEventListener('click', event => {
     state.activeCompanyId = found.project.companyId;
     state.activeJournalId = found.journal.id;
     persist('');
-    if (action === 'continueDiary') go('new');
+    if (action === 'continueDiary') go('entries');
     else {
       printMode = 'all'; printFrom = ''; printTo = '';
       go('print');
@@ -1142,6 +1142,9 @@ document.addEventListener('click', event => {
     projectDraft = null;
     journalDraft = null;
     render();
+  } else if (action === 'viewEntry' && journal) {
+    const entry = journal.entries.find(item => item.id === id);
+    if (entry) { printMode = 'range'; printFrom = entry.number; printTo = entry.number; go('print'); }
   } else if (action === 'editEntry' && journal) {
     editingEntryId = id;
     entryDraft = {...journal.entries.find(item => item.id === id)};
@@ -1345,8 +1348,7 @@ document.addEventListener('change', async event => {
       printFrom = '';
       printTo = '';
       persist('Aktivni dnevnik je promenjen.');
-      tab = 'dashboard';
-      render();
+      go('entries');
     }
   } else if (target.id === 'projectCompany') {
     projectDraft = {...formObject(target.form), id: projectDraft?.id || '', companyId: target.value, investorId: ''};
