@@ -134,3 +134,5 @@ html.smart-dark{color-scheme:dark;--ui-bg:#101012;--ui-surface:#18181b;--ui-ink:
 .smart-dark .sync-warning{background:#292219;color:#fcd34d;border-color:#66512c}.smart-dark .sync-warning small{color:#f5dba4}.smart-dark .danger,.smart-dark .settings-logout{color:#fca5a5!important}
 .smart-dark .original-sheet{color-scheme:light;--ui-ink:#111113;--ink:#111113;--muted:#52525b;--paper:#fff;background:white;color:#111;filter:none}.smart-dark .original-sheet .cover-brand{filter:grayscale(1)}
 }
+
+.dictation-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0 4px}.dictation-tools .dictation-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:8px 13px;font-size:13px;font-weight:500;border-radius:8px}.dictation-status{flex:1;min-width:130px;font-size:12px;font-weight:400;color:#71717a;line-height:1.4}.dictation-button[aria-pressed=true]{color:#b91c1c;border-color:#fca5a5;background:#fef2f2}.smart-dark .dictation-button[aria-pressed=true]{color:#fca5a5!important;border-color:#7f1d1d!important;background:#451a1a!important}.smart-dark .dictation-status{color:#a1a1aa}

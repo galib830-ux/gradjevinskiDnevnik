@@ -67,6 +67,7 @@ let printTo = '';
 let showSamplePdf = false;
 let statusTimer = null;
 let autosaveTimer = null;
+let activeDictation=null;
 
 function today() {
   const date = new Date();
@@ -450,6 +451,7 @@ function go(nextTab) {
 
 function applyAppearance(){document.documentElement.classList.toggle('smart-dark',state.settings.darkMode);document.querySelector('meta[name="theme-color"]')?.setAttribute('content',state.settings.darkMode?'#18181b':'#ffffff');}
 function render() {
+  stopDictation();
   applyAppearance();
   sheetZoomCleanup?.();sheetZoomCleanup=null;
   document.getElementById('adminPanel')?.remove();
@@ -1053,7 +1055,41 @@ function pdfLineStatus(field, rejected=false){
  return lines;
 }
 function initPdfLineLimits(){
+  installDictation();
  document.querySelectorAll('#entryForm textarea[name="work"],#entryForm textarea[name="remarks"]').forEach(field=>{pdfAccepted.set(field,{value:field.value,lines:pdfLineStatus(field)});});
+}
+function stopDictation(){const current=activeDictation;if(current){activeDictation=null;try{current.recognition.abort();}catch{}current.reset();}}
+function installDictation(){
+ const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+ for(const field of document.querySelectorAll('#entryForm textarea[name="work"],#entryForm textarea[name="remarks"]')){
+ if(field.parentElement.querySelector('.dictation-tools'))continue;
+ const tools=document.createElement('div');tools.className='dictation-tools';
+ const button=document.createElement('button');button.type='button';button.className='dictation-button';button.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></svg><span>Diktiraj</span>';button.setAttribute('aria-pressed','false');
+ const status=document.createElement('small');status.className='dictation-status';status.setAttribute('role','status');status.textContent='Srpski · glasovni unos';
+ tools.append(button,status);field.after(tools);
+ button.onclick=()=>{
+ if(activeDictation?.field===field){try{activeDictation.recognition.stop();}catch{stopDictation();}return;}
+ stopDictation();
+ if(!Speech){field.focus();status.textContent='Koristite mikrofon na tastaturi telefona i izaberite srpski jezik ako je dostupan.';return;}
+ let recognition;try{recognition=new Speech();}catch{field.focus();status.textContent='Diktiranje nije dostupno. Koristite mikrofon tastature.';return;}
+ recognition.lang='sr-RS';recognition.continuous=false;recognition.interimResults=false;recognition.maxAlternatives=1;
+ const reset=()=>{button.setAttribute('aria-pressed','false');button.querySelector('span').textContent='Diktiraj';};
+ const current={recognition,field,reset};activeDictation=current;
+ let outcome='';
+ recognition.onstart=()=>{if(activeDictation!==current)return;button.setAttribute('aria-pressed','true');button.querySelector('span').textContent='Zaustavi';status.textContent='Slušam… govorite na srpskom.';};
+ recognition.onresult=e=>{
+ if(activeDictation!==current||!field.isConnected)return;
+ const spoken=Array.from(e.results).filter(x=>x.isFinal).map(x=>x[0].transcript.trim()).join(' ').trim();if(!spoken)return;
+ const latin=spoken.replace(/[А-Яа-яЁёЂђЈјЉљЊњЋћЏџ]/g,ch=>({'А':'A','Б':'B','В':'V','Г':'G','Д':'D','Ђ':'Đ','Е':'E','Ж':'Ž','З':'Z','И':'I','Ј':'J','К':'K','Л':'L','Љ':'Lj','М':'M','Н':'N','Њ':'Nj','О':'O','П':'P','Р':'R','С':'S','Т':'T','Ћ':'Ć','У':'U','Ф':'F','Х':'H','Ц':'C','Ч':'Č','Џ':'Dž','Ш':'Š','а':'a','б':'b','в':'v','г':'g','д':'d','ђ':'đ','е':'e','ж':'ž','з':'z','и':'i','ј':'j','к':'k','л':'l','љ':'lj','м':'m','н':'n','њ':'nj','о':'o','п':'p','р':'r','с':'s','т':'t','ћ':'ć','у':'u','ф':'f','х':'h','ц':'c','ч':'č','џ':'dž','ш':'š'})[ch]||ch);
+ const old=field.value;const next=old+(old&&!/\s$/.test(old)?' ':'')+latin;
+ if(pdfTextLines(next,field.name)>19){outcome='Dostignut je limit od 19 linija. Tekst nije dodat. Nastavite na novom listu.';status.textContent=outcome;return;}
+ field.value=next;field.dispatchEvent(new Event('input',{bubbles:true}));outcome=field.value===next?'Tekst je unet. Proverite mere i stručne izraze.':'Tekst nije dodat zbog ograničenja lista.';status.textContent=outcome;
+ };
+ recognition.onerror=e=>{if(activeDictation!==current)return;outcome=e.error==='not-allowed'?'Mikrofon nije dozvoljen. Proverite dozvole ili koristite diktiranje tastature.':e.error==='language-not-supported'?'Srpski nije podržan u ovom pregledaču. Probajte diktiranje tastature.':'Prepoznavanje govora nije uspelo. Probajte ponovo ili koristite tastaturu.';status.textContent=outcome;};
+ recognition.onend=()=>{if(activeDictation!==current)return;activeDictation=null;reset();status.textContent=outcome||'Diktiranje je završeno. Nije prepoznat tekst.';};
+ try{recognition.start();status.textContent='Pokretanje mikrofona…';}catch{activeDictation=null;reset();field.focus();status.textContent='Mikrofon nije dostupan. Koristite diktiranje tastature.';}
+ };
+ }
 }
 function enforcePdfLineLimit(field){
  const previous=pdfAccepted.get(field)||{value:'',lines:0},lines=pdfTextLines(field.value,field.name);
