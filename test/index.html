@@ -24,16 +24,14 @@
 
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png">
-  <link rel="stylesheet" href="./styles.css?v=page-list-20261207">
+  <link rel="stylesheet" href="./styles.css?v=brand-home-20261207">
   <title>Smart Dnevnik</title>
 <link rel="stylesheet" href="../ui.css?v=settings-20261207">
 </head>
 <body>
   <div class="app-layout" hidden>
     <aside class="sidebar no-print">
-      <div class="brand" aria-label="Smart Dnevnik">
-        <img class="brand-logo" src="./smart-dnevnik-logo.png" alt="Smart Dnevnik">
-      </div>
+      <div class="brand"><button type="button" class="brand-home" data-go="dashboard" aria-label="Smart Dnevnik – radna površina" title="Radna površina"><img class="brand-logo" src="./smart-dnevnik-logo.png" alt="Smart Dnevnik"></button></div>
       <nav id="primaryNav" class="primary-nav" aria-label="Glavna navigacija"></nav>
       <div class="storage-card">
         <span class="storage-dot" aria-hidden="true"></span>
@@ -43,7 +41,7 @@
 
     <div class="content-shell">
       <header class="app-header no-print">
-        <div class="mobile-brand"><img class="brand-logo" src="./smart-dnevnik-logo.png" alt="Smart Dnevnik"></div>
+        <div class="mobile-brand"><button type="button" class="brand-home" data-go="dashboard" aria-label="Smart Dnevnik – radna površina" title="Radna površina"><img class="brand-logo" src="./smart-dnevnik-logo.png" alt="Smart Dnevnik"></button></div>
         <div class="header-status">
           <span id="saveStatus" class="save-status" role="status" aria-live="polite">Sve izmene sačuvane.</span>
           <span id="appMode" class="mode-badge">Web aplikacija</span>
