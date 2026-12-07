@@ -955,8 +955,16 @@ function updateShiftHours(inputName) {
 function notifySavedEntry(number) {
  const old=document.getElementById('entrySavedToast');old?.remove();
  const toast=document.createElement('div');toast.id='entrySavedToast';toast.className='entry-saved-toast no-print';toast.setAttribute('role','status');
- toast.textContent='✓ List br. '+number+' je sačuvan na uređaju.';
- document.body.append(toast);setTimeout(()=>toast.remove(),4000);
+ toast.textContent='List br. '+number+' – čuvanje u bazi…';
+ document.body.append(toast);
+ const started=Date.now();
+ const check=()=>{
+  if(!toast.isConnected)return;
+  if(window.SmartCloud.isSynced){toast.textContent='✓ List br. '+number+' je sačuvan u bazi.';setTimeout(()=>toast.remove(),4000);return;}
+  if(Date.now()-started>12000){toast.textContent='List br. '+number+' – sinhronizacija sa bazom još nije potvrđena.';setTimeout(()=>toast.remove(),5000);return;}
+  setTimeout(check,250);
+ };
+ check();
 }
 function saveCurrentEntry() {
   const form = $('entryForm');
