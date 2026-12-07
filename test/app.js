@@ -687,13 +687,11 @@ function renderJournalForm(draft) {
   const choices = unifiedChoices(values);
   const fields = '<div class="grid">' +
     field('Izvođač', 'companyName', values.companyName, 'diaryCompanies', true) +
-    field('Adresa izvođača', 'companyAddress', company?.address) +
-    field('Mesto izvođača', 'companyCity', company?.city) +
     field('Investitor', 'investorName', values.investorName, 'diaryInvestors', true) +
     field('Adresa investitora', 'investorAddress', investor?.address) +
     field('Mesto investitora', 'investorCity', investor?.city) +
     field('Objekat', 'projectName', values.projectName, 'diaryProjects', true) +
-    field('Mesto / lokacija', 'projectLocation', project?.location) +
+    field('Adresa objekta (mesto izvođenja radova)', 'projectLocation', project?.location) +
     `</div><datalist id="diaryCompanies">${options(state.companies)}</datalist><datalist id="diaryInvestors">${options(choices.investors)}</datalist><datalist id="diaryProjects">${options(choices.projects)}</datalist><p class="muted">Kucajte naziv i izaberite postojeći podatak. Novi nazivi se dodaju tek kada sačuvate dnevnik. Podaci postojećih zapisa ostaju sačuvani.</p><h3>Podaci dnevnika</h3><div class="grid">`;
   return renderJournalDetails(draft)
     .replace('<h2>Posebni podaci dnevnika</h2>', '<h2>Novi dnevnik</h2>')
@@ -706,23 +704,22 @@ function updateUnifiedChoices(form, changed) {
     ['investorName','investorAddress','investorCity','projectName','projectLocation'].forEach(name => set(name,''));
   } else if (changed === 'investorName') ['projectName','projectLocation'].forEach(name => set(name,''));
   const choices = unifiedChoices(formObject(form));
-  if (changed === 'companyName') {set('companyCity',choices.company?.city);set('companyAddress',choices.company?.address);}
   if (changed === 'companyName' || changed === 'investorName') {set('investorAddress',choices.investor?.address);set('investorCity',choices.investor?.city);}
   if (['companyName','investorName','projectName'].includes(changed)) set('projectLocation',choices.project?.location);
   for (const [list, rows] of [['diaryInvestors', choices.investors], ['diaryProjects', choices.projects]]) {
     $(list).innerHTML = rows.map(item => `<option value="${esc(item.name)}"></option>`).join('');
   }
-  for (const [record, fields] of [[choices.company,['companyCity','companyAddress']],[choices.investor,['investorAddress','investorCity']],[choices.project,['projectLocation']]]) fields.forEach(name => {form.elements[name].readOnly = !!record && !!form.elements[name].value;});
+  for (const [record, fields] of [[choices.investor,['investorAddress','investorCity']],[choices.project,['projectLocation']]]) fields.forEach(name => {form.elements[name].readOnly = !!record && !!form.elements[name].value;});
 }
 function createUnifiedJournal(values) {
   for (const key of ['companyName','investorName','projectName','title']) {
     if (!entityName(values[key])) throw new Error('Popunite izvođača, investitora, objekat i naziv dnevnika.');
   }
   const choices = unifiedChoices(values);
-  const company = choices.company || normalizeCompany({id:uid(),name:values.companyName.trim(),address:values.companyAddress,city:values.companyCity});
+  const company = choices.company || normalizeCompany({id:uid(),name:values.companyName.trim()});
   const investor = choices.investor || normalizeInvestor({id:uid(),companyId:company.id,name:values.investorName.trim(),address:values.investorAddress,city:values.investorCity});
   const project = choices.project || normalizeProject({id:uid(),companyId:company.id,investorId:investor.id,investor:investor.name,name:values.projectName.trim(),location:values.projectLocation,journals:[]});
-  if(choices.company){if(!company.address)company.address=values.companyAddress||'';if(!company.city)company.city=values.companyCity||'';}
+  if(choices.project&&!project.location)project.location=values.projectLocation||'';
   if(choices.investor){if(!investor.address)investor.address=values.investorAddress||'';if(!investor.city)investor.city=values.investorCity||'';}
   const fields = {};
   for (const key of ['title','trade','keeper','responsible','supervision','designer','start','first','status','note']) fields[key] = values[key];
@@ -740,7 +737,7 @@ function renderJournalDetails(draft) {
   return `<form id="journalForm" class="panel form-panel" data-project="${draft.projectId}" novalidate><div class="page-heading"><div><p class="eyebrow">${journal.id ? 'Izmena dnevnika' : 'Novi građevinski dnevnik'}</p><h2>Posebni podaci dnevnika</h2><p class="muted">Ovi podaci mogu biti drugačiji za svaki dnevnik na istom gradilištu.</p></div></div><div class="grid">
     <label><span>Naziv dnevnika <b class="required">*</b></span><input name="title" required value="${esc(journal.title || '')}" placeholder="npr. Dnevnik sprinkler instalacija"></label>
     <label><span>Vrsta radova</span><select name="trade">${TRADE_OPTIONS.map(option => `<option value="${esc(option)}"${option === journal.trade ? ' selected' : ''}>${esc(option)}</option>`).join('')}</select></label>
-    <label><span>Izvođač radova</span><input name="contractor" value="${esc(journal.contractor || 'KST')}"></label>${journal.id?`<label><span>Adresa izvođača</span><input name="contractorAddress" value="${esc(journal.contractorAddress??company?.address??'')}"></label><label><span>Mesto izvođača</span><input name="contractorCity" value="${esc(journal.contractorCity??company?.city??'')}"></label><label><span>Investitor</span><input name="investorName" value="${esc(journal.investorName??investor?.name??owner?.investor??'')}"></label><label><span>Adresa investitora</span><input name="investorAddress" value="${esc(journal.investorAddress??investor?.address??'')}"></label><label><span>Mesto investitora</span><input name="investorCity" value="${esc(journal.investorCity??investor?.city??'')}"></label>`:""}
+    <label><span>Izvođač radova</span><input name="contractor" value="${esc(journal.contractor || 'KST')}"></label>${journal.id?`<label><span>Investitor</span><input name="investorName" value="${esc(journal.investorName??investor?.name??owner?.investor??'')}"></label><label><span>Adresa investitora</span><input name="investorAddress" value="${esc(journal.investorAddress??investor?.address??'')}"></label><label><span>Mesto investitora</span><input name="investorCity" value="${esc(journal.investorCity??investor?.city??'')}"></label>`:""}
     <label><span>Vodi dnevnik (ime i prezime)</span><input name="keeper" value="${esc(journal.keeper || '')}"></label>
     <label><span>Odgovorni izvođač radova</span><input name="responsible" value="${esc(journal.responsible || '')}"></label>
     <label><span>Stručni nadzor</span><input name="supervision" value="${esc(journal.supervision || '')}"></label>
@@ -873,7 +870,8 @@ function setupSheetZoom(){
  if(!sheet)return;
  let zoom=1,fit=1,pinch=null;
  const apply=()=>{const scale=fit*zoom;sheet.style.transform='scale('+scale+')';space.style.width=(sheet.offsetWidth*scale)+'px';space.style.height=(sheet.offsetHeight*scale)+'px';};
- const resize=()=>{fit=Math.min(1,viewport.clientWidth/sheet.offsetWidth);apply();};
+ const mobile=matchMedia('(max-width: 820px), (orientation: landscape) and (max-height: 600px) and (pointer: coarse)');
+ const resize=()=>{fit=mobile.matches?Math.min(1,viewport.clientWidth/sheet.offsetWidth):1;if(!mobile.matches)zoom=1;apply();};
  const observer=new ResizeObserver(resize);observer.observe(viewport);observer.observe(sheet);
  const toolbar=document.querySelector('.sheet-zoom-toolbar');
  toolbar.addEventListener('click',e=>{const mode=e.target.closest('[data-zoom]')?.dataset.zoom;if(!mode)return;zoom=mode==='fit'?1:Math.max(1,Math.min(5,zoom*(mode==='in'?1.3:1/1.3)));apply();if(mode==='fit'){viewport.scrollLeft=0;viewport.scrollTop=0;}});

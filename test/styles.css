@@ -636,3 +636,6 @@ label { color: #52525b; font-size: .82rem; font-weight: 620; }
 
 /* Distribute weather rows across existing header height and align signatory names at bottom left. */
 .original-weather{display:flex;flex-direction:column;justify-content:space-between;box-sizing:border-box;gap:.65mm}.original-weather-label{flex:none}.original-weather-row{flex:1;min-height:6mm;align-items:center;column-gap:1.5mm}.original-weather-row>div{align-content:center;row-gap:.3mm}.original-footer>div{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;gap:.5mm}.original-signatory{display:block;text-align:left;align-self:stretch;margin-top:auto;line-height:1.1}
+
+@media screen and (min-width:821px) and (pointer:fine){.sheet-zoom-toolbar{display:none}.sheet-viewport{background:transparent;border-radius:0}.sheet-scale-space{margin:0}}
+@media screen and (min-width:821px) and (min-height:601px){.sheet-zoom-toolbar{display:none}.sheet-viewport{background:transparent;border-radius:0}.sheet-scale-space{margin:0}}
