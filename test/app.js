@@ -1587,14 +1587,36 @@ window.addEventListener('offline', () => setStatus('Aplikacija radi bez internet
 
 const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
 $('appMode').textContent = standalone ? 'Instalirana aplikacija' : 'Web aplikacija';
-window.smartReceive = data => {
+window.smartReceive = (data, preserve = false) => {
+  const context = {company:state.activeCompanyId,project:state.activeProjectId,journal:state.activeJournalId};
+  const scroll = {x:window.scrollX,y:window.scrollY};
+  const viewport = document.querySelector('.sheet-viewport');
+  const sheetPosition = viewport ? {x:viewport.scrollLeft,y:viewport.scrollTop} : null;
+  const oldEntry=tab==='preview'?activeJournal()?.entries.find(e=>e.id===previewEntryId):null;
+  const oldView=oldEntry?journalSheet(activeProject(),activeJournal(),oldEntry):null;
   state = normalizeState(data || {projects: []});
-  tab = 'dashboard';
-  companyDraft = investorDraft = projectDraft = journalDraft = entryDraft = null;
-  editingEntryId = null;
+  if(!preserve){
+    tab='dashboard';
+    companyDraft=investorDraft=projectDraft=journalDraft=entryDraft=null;
+    editingEntryId=null;
+    render();return;
+  }
+  // Selection is local to this browser, not the other device's saved navigation.
+  const found=locateJournal(context.journal);
+  const project=found?.project||state.projects.find(p=>p.id===context.project);
+  state.activeCompanyId=project?.companyId|| (state.companies.some(c=>c.id===context.company)?context.company:null);
+  state.activeProjectId=project?.id||null;
+  state.activeJournalId=found?.journal.id||null;
+  if(['entries','preview','print'].includes(tab)&&!found&&!showSamplePdf){tab='journals';}
+  if(tab==='preview'&&!found?.journal.entries.some(e=>e.id===previewEntryId)){tab='entries';}
+  // Leave an unchanged sheet untouched, preserving pinch zoom and scroll.
+  if(tab==='preview'&&oldView===journalSheet(found.project,found.journal,found.journal.entries.find(e=>e.id===previewEntryId))){renderNavigation();renderContextBar();return;}
   render();
+  window.scrollTo({left:scroll.x,top:scroll.y,behavior:'instant'});
+  const nextViewport=document.querySelector('.sheet-viewport');
+  if(nextViewport&&sheetPosition){nextViewport.scrollLeft=sheetPosition.x;nextViewport.scrollTop=sheetPosition.y;}
 };
-window.smartEditing = () => tab === 'new' || !!document.querySelector('#view form');
+window.smartEditing = () => tab === 'new' || !!document.querySelector('#view form, dialog[open], #adminPanel');
 window.smartFlush = () => flushEntryAutosave();
 window.smartRefreshProfile = () => {renderNavigation();if(tab==='dashboard'||tab==='settings')render();};
 render();
