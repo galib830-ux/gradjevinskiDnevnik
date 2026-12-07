@@ -58,6 +58,7 @@ let entryDraft = null;
 let editingEntryId = null;
 let searchQuery = '';
 let dashboardSearch = '';
+const journalBrowsers = {journals: {path: [], query: ''}, backup: {path: [], query: ''}};
 let sortMode = 'newest';
 let printMode = 'all';
 let printFrom = '';
@@ -581,11 +582,54 @@ function renderInvestorForm(investor) {
 }
 
 function renderJournals() {
-  const company = activeCompany();
-  const rows = allJournals(company?.id);
-  return `<section class="panel"><div class="page-heading"><div><p class="eyebrow">${esc(company?.name || '')}</p><h1>Građevinski dnevnici</h1><p class="muted">Svaki dnevnik ima nezavisan ugovor, ponudu, odgovorna lica i numeraciju listova.</p></div><button type="button" class="primary" data-act="quickNewJournal">Novi dnevnik</button></div>
-    ${rows.length ? `<div class="journal-list">${rows.map(({project, journal}) => journalCard(project, journal)).join('')}</div>` : '<div class="empty">Nema građevinskih dnevnika za izabranu firmu.</div>'}
-  </section>${journalDraft ? renderJournalForm(journalDraft) : ''}`;
+  return renderJournalBrowser(false) + (journalDraft ? renderJournalForm(journalDraft) : '');
+}
+
+function browserRowKeys(project) {
+  return [project.companyId, project.investorId || 'name:' + (project.investor || ''), project.id];
+}
+function browserRowLabels(project) {
+  return [projectCompany(project)?.name || 'Bez izvođača', projectInvestor(project)?.name || project.investor || 'Bez investitora', project.name];
+}
+function journalBrowserRows(archived, path = [], query = '') {
+  const needle = query.trim().toLocaleLowerCase('sr-Latn');
+  return allJournals().filter(({project, journal}) =>
+    (journal.status === 'finished') === archived &&
+    path.every((key, i) => browserRowKeys(project)[i] === key) &&
+    (!needle || [...browserRowLabels(project), journal.title, journal.trade, journal.contract, journal.offer].join(' ').toLocaleLowerCase('sr-Latn').includes(needle)));
+}
+function hierarchyJournalCard(project, journal) {
+  const archived = journal.status === 'finished';
+  const modified = journal.updatedAt ? new Date(journal.updatedAt) : null;
+  const date = modified && !Number.isNaN(modified.getTime()) ? modified.toLocaleDateString('sr-Latn-RS') : '—';
+  return `<article class="diary-tile"><div class="diary-tile-top">${navIcon('journals')}<span class="status-badge ${archived ? 'finished' : ''}">${archived ? 'Arhiviran' : 'Aktivan'}</span></div><h2>${esc(journal.title)}</h2><p class="muted">${esc(journal.trade || 'Vrsta radova nije uneta')}</p><dl class="diary-facts"><div><dt>Ugovor</dt><dd>${esc(journal.contract || '—')}</dd></div><div><dt>Broj listova</dt><dd>${journal.entries.length}</dd></div><div><dt>Poslednja izmena</dt><dd>${esc(date)}</dd></div></dl><div class="diary-actions"><button type="button" class="primary" data-act="${archived ? 'openJournal' : 'continueDiary'}" data-id="${esc(journal.id)}">${archived ? 'Pregledaj listove' : 'Nastavi popunjavanje'}</button><button type="button" data-act="diaryPrint" data-id="${esc(journal.id)}"${journal.entries.length ? '' : ' disabled'}>Štampa</button><button type="button" data-act="diaryPdf" data-id="${esc(journal.id)}"${journal.entries.length ? '' : ' disabled'}>PDF</button><button type="button" data-act="archiveDiary" data-id="${esc(journal.id)}">${archived ? 'Vrati iz arhive' : 'Arhiviraj'}</button><button type="button" data-act="editJournal" data-id="${esc(journal.id)}">Podaci dnevnika</button></div></article>`;
+}
+function renderJournalBrowser(archived) {
+  const browser = journalBrowsers[archived ? 'backup' : 'journals'];
+  const title = archived ? 'Arhiva' : 'Moji dnevnici';
+  const all = journalBrowserRows(archived);
+  while (browser.path.length && !all.some(({project}) => browser.path.every((key, i) => browserRowKeys(project)[i] === key))) browser.path.pop();
+  const rows = journalBrowserRows(archived, browser.path, browser.query);
+  const example = all.find(({project}) => browser.path.every((key, i) => browserRowKeys(project)[i] === key));
+  const labels = example ? browserRowLabels(example.project) : [];
+  const level = browser.path.length;
+  const crumbs = [`<button type="button" data-act="diaryLevel" data-depth="0">${title}</button>`];
+  browser.path.forEach((key, i) => crumbs.push(`<span aria-hidden="true">/</span><button type="button" data-act="diaryLevel" data-depth="${i + 1}"${i === level - 1 ? ' aria-current="page"' : ''}>${esc(labels[i])}</button>`));
+  let cards;
+  if (level === 3) cards = rows.map(({project, journal}) => hierarchyJournalCard(project, journal)).join('');
+  else {
+    const groups = new Map();
+    rows.forEach(row => {
+      const key = browserRowKeys(row.project)[level];
+      if (!groups.has(key)) groups.set(key, {name: browserRowLabels(row.project)[level], rows: []});
+      groups.get(key).rows.push(row);
+    });
+    cards = [...groups].sort((a, b) => a[1].name.localeCompare(b[1].name, 'sr-Latn')).map(([key, group]) => {
+      const children = new Set(group.rows.map(({project, journal}) => level === 2 ? journal.id : browserRowKeys(project)[level + 1])).size;
+      return `<button type="button" class="hierarchy-tile" data-act="diaryDrill" data-key="${esc(key)}">${navIcon(['companies','investors','projects'][level])}<strong>${esc(group.name)}</strong><span class="muted">${['Investitora','Objekata','Dnevnika'][level]}: ${children}</span>${level < 2 ? `<small class="muted">Dnevnika: ${group.rows.length}</small>` : ''}<span class="hierarchy-arrow" aria-hidden="true">→</span></button>`;
+    }).join('');
+  }
+  return `<section class="panel diary-browser"><div class="page-heading"><div><p class="eyebrow">Izvođač → Investitor → Objekat → Dnevnici</p><h1>${title}</h1><p class="muted">${archived ? 'Završeni dnevnici, sa svim sačuvanim listovima.' : 'Izaberite izvođača, investitora i objekat.'}</p></div>${archived ? '' : '<button type="button" class="primary" data-act="quickNewJournal">Novi dnevnik</button>'}</div><nav class="diary-breadcrumb" aria-label="Putanja dnevnika">${crumbs.join('')}</nav><div class="diary-toolbar"><button type="button" data-act="diaryLevel" data-depth="${Math.max(0, level - 1)}"${level ? '' : ' disabled'}>← Nazad</button><label><input id="diarySearch" aria-label="Pretraži dnevnike" type="search" placeholder="Pretraži naziv, radove ili ugovor…" value="${esc(browser.query)}"></label></div><h2 class="hierarchy-heading">${['Izvođači','Investitori','Objekti','Građevinski dnevnici'][level]}</h2><div class="diary-grid">${cards || '<div class="empty">Nema dnevnika za ovaj izbor. Promenite pretragu ili se vratite korak nazad.</div>'}</div></section>`;
 }
 
 function renderSettings() {
@@ -724,6 +768,9 @@ function journalSheet(project, journal, entry) {
 }
 
 function renderBackup() {
+  return renderJournalBrowser(true) + '<details class="panel"><summary>Rezervne kopije i lokalno čuvanje</summary>' + renderBackupTools() + '</details>';
+}
+function renderBackupTools() {
   return `<section class="panel"><div class="page-heading"><div><p class="eyebrow">Sigurnost podataka</p><h1>Arhiva i rezervne kopije</h1><p class="muted">Kopija čuva firme, investitore, gradilišta, dnevnike i njihove listove.</p></div></div><div class="backup-grid"><div class="notice"><h2>Rezervna kopija</h2><p class="muted">Izvezite kopiju pre promene telefona ili brisanja podataka pregledača.</p><div class="actions"><button type="button" class="primary" data-act="exportData">Izvezi JSON</button><button type="button" data-act="chooseImport">Uvezi JSON</button><input id="importFile" type="file" accept=".json,application/json" hidden></div></div><div class="notice"><h2>Dodavanje na iPhone</h2><ol class="steps"><li>Otvorite aplikaciju u Safari-ju.</li><li>Pritisnite Deljenje.</li><li>Izaberite „Dodaj na početni ekran“.</li></ol><button type="button" data-act="requestStorage">Zaštiti lokalno čuvanje</button></div><div class="local-notice full"><span class="storage-dot" aria-hidden="true"></span><div><strong>Čuvanje u bazi</strong><p>Sačuvani podaci dostupni su na drugim uređajima nakon prijave. Nesinhronizovane izmene ostaju na ovom uređaju.</p></div></div><div class="notice full"><h2>Brisanje evidencije</h2><button type="button" class="danger" data-act="clearAll">Obriši evidenciju naloga</button></div></div></section>`;
 }
 
@@ -866,7 +913,38 @@ document.addEventListener('click', event => {
   const project = activeProject();
   const journal = activeJournal();
 
-  if (action === 'addCompany') {
+  if (action === 'diaryDrill' || action === 'diaryLevel') {
+    const browser = journalBrowsers[tab];
+    if (!browser) return;
+    if (action === 'diaryDrill' && browser.path.length < 3) browser.path.push(button.dataset.key);
+    else if (action === 'diaryLevel') browser.path = browser.path.slice(0, Number(button.dataset.depth));
+    render();
+    return;
+  } else if (['continueDiary','diaryPrint','diaryPdf','archiveDiary'].includes(action)) {
+    const found = locateJournal(id);
+    if (!found) return;
+    if (action === 'archiveDiary') {
+      const archived = found.journal.status === 'finished';
+      if (!window.confirm(archived ? 'Vratiti dnevnik iz arhive u aktivne dnevnike?' : 'Arhivirati dnevnik? Svi listovi ostaju sačuvani.')) return;
+      found.journal.status = archived ? 'active' : 'finished';
+      found.journal.updatedAt = new Date().toISOString();
+      persist(archived ? 'Dnevnik je vraćen iz arhive.' : 'Dnevnik je arhiviran.');
+      render();
+      return;
+    }
+    state.activeProjectId = found.project.id;
+    state.activeCompanyId = found.project.companyId;
+    state.activeJournalId = found.journal.id;
+    persist('');
+    if (action === 'continueDiary') go('new');
+    else {
+      printMode = 'all'; printFrom = ''; printTo = '';
+      go('print');
+      if (action === 'diaryPdf') setStatus('Za PDF izaberite „Sačuvaj kao PDF“ u dijalogu štampe.');
+      if (found.journal.entries.length) window.setTimeout(() => window.print(), 150);
+    }
+    return;
+  } else if (action === 'addCompany') {
     companyDraft = {};
     render();
     window.setTimeout(() => $('companyForm')?.scrollIntoView({behavior: 'smooth'}), 40);
@@ -1220,7 +1298,13 @@ document.addEventListener('change', async event => {
 
 document.addEventListener('input', event => {
   const target = event.target;
-  if (target.id === 'dashboardSearch') {
+  if (target.id === 'diarySearch') {
+    const browser = journalBrowsers[tab];
+    if (!browser) return;
+    browser.query = target.value;
+    $('view').innerHTML = tab === 'backup' ? renderBackup() : renderJournals();
+    $('diarySearch')?.focus();
+  } else if (target.id === 'dashboardSearch') {
     dashboardSearch = target.value;
     const position = target.selectionStart;
     $('view').innerHTML = renderDashboard();
@@ -1268,5 +1352,6 @@ render();
 if (false) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
+
 
 
