@@ -21,10 +21,10 @@
  const toggle=document.createElement('button');toggle.type='button';toggle.className='menu-toggle';toggle.textContent='☰';toggle.setAttribute('aria-label','Otvori meni');toggle.setAttribute('aria-controls',sidebar.id);toggle.setAttribute('aria-expanded','false');header.prepend(toggle);
  const overlay=document.createElement('button');overlay.type='button';overlay.className='menu-overlay no-print';overlay.setAttribute('aria-label','Zatvori meni');overlay.hidden=true;document.body.append(overlay);
  const close=document.createElement('button');close.type='button';close.className='menu-close';close.textContent='×';close.setAttribute('aria-label','Zatvori meni');sidebar.prepend(close);
- const mobile=matchMedia('(max-width: 820px)');
+ const mobile=matchMedia('(max-width: 820px), (orientation: landscape) and (max-height: 600px) and (pointer: coarse)');
  function set(open){document.body.classList.toggle('drawer-open',open);overlay.hidden=!open;toggle.setAttribute('aria-expanded',String(open));sidebar.inert=mobile.matches&&!open;if(open)close.focus();else if(mobile.matches)toggle.focus();}
  toggle.onclick=()=>set(!document.body.classList.contains('drawer-open'));overlay.onclick=close.onclick=()=>set(false);
- sidebar.addEventListener('click',e=>{if(e.target.closest('#primaryNav button')&&mobile.matches)set(false);});
+ sidebar.addEventListener('click',e=>{if(e.target.closest('#primaryNav button, .brand-home')&&mobile.matches)set(false);});
  document.addEventListener('keydown',e=>{if(!document.body.classList.contains('drawer-open'))return;if(e.key==='Escape')set(false);if(e.key==='Tab'){const nodes=[...sidebar.querySelectorAll('button,a,input')].filter(n=>!n.disabled&&n.getClientRects().length);const first=nodes[0],last=nodes.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}});
  mobile.addEventListener('change',()=>{set(false);sidebar.inert=mobile.matches;});sidebar.inert=mobile.matches;
 })();

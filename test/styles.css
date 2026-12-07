@@ -431,7 +431,7 @@ label { color: #52525b; font-size: .82rem; font-weight: 620; }
   .dashboard-toolbar .primary { grid-column: 1 / -1; }
 }
 
-@media (max-width: 820px) {
+@media (max-width: 820px), (orientation: landscape) and (max-height: 600px) and (pointer: coarse) {
   .app-layout { display: block; }
   .sidebar {
     position: sticky;
@@ -625,3 +625,7 @@ label { color: #52525b; font-size: .82rem; font-weight: 620; }
 .entry-accordion{margin-top:12px;border:1px solid #e5e7eb;border-radius:9px;background:#fff;overflow:hidden}.entry-accordion>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;font-size:.9rem;font-weight:600;cursor:pointer;list-style:none;color:inherit}.entry-accordion>summary::-webkit-details-marker{display:none}.entry-accordion>summary:hover{background:#f7f7f8}.entry-accordion[open]>summary{border-bottom:1px solid #e5e7eb}.entry-accordion[open]>summary svg{transform:rotate(180deg)}.entry-accordion-content{padding:12px}.entry-accordion-content .shift-staff:first-child{margin-top:0}.entry-work-main textarea,.entry-accordion-content textarea{width:100%}.entry-work-main textarea{min-height:200px}.entry-accordion-content textarea{min-height:110px}
 
 .entry-saved-toast{position:fixed;z-index:9999;bottom:calc(20px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);background:#fff;color:#166534;border:1px solid #bbd8c2;border-radius:12px;padding:14px 20px;box-shadow:0 6px 28px #0002;font-weight:600;font-size:.9rem;text-align:center;width:max-content;max-width:calc(100vw - 32px);pointer-events:none}
+
+/* Responsive A4 preview; original print dimensions remain unchanged. */
+@media screen{.sheet-zoom-toolbar{display:flex;justify-content:center;align-items:center;gap:8px;margin:12px 0}.sheet-zoom-toolbar button{min-height:36px;padding:6px 12px}.sheet-viewport{width:100%;max-width:100%;overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y;background:#f5f5f5;border-radius:8px}.sheet-scale-space{position:relative;overflow:hidden;margin:0 auto}.sheet-scale-space>.original-sheet.journal-sheet{position:absolute;top:0;left:0;margin:0;transform-origin:top left}#view:has(.sheet-viewport){overflow-x:visible;min-width:0}.content-shell{min-width:0}}
+@media print{.sheet-viewport,.sheet-scale-space{display:block!important;width:auto!important;height:auto!important;overflow:visible!important;margin:0!important}.sheet-scale-space>.original-sheet.journal-sheet{position:static!important;transform:none!important;margin:0!important}}

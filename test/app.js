@@ -449,6 +449,7 @@ function go(nextTab) {
 }
 
 function render() {
+  sheetZoomCleanup?.();sheetZoomCleanup=null;
   document.getElementById('adminPanel')?.remove();
   renderNavigation();
   renderContextBar();
@@ -469,6 +470,7 @@ function render() {
   else if (tab === 'settings') view.innerHTML = renderSettings();
   if ($('journalForm')?.elements.companyName) updateUnifiedChoices($('journalForm'), '');
   updateDateHint();
+  if(tab==='preview')setupSheetZoom();
   if (tab === 'new' && !editingEntryId) window.setTimeout(() => document.querySelector('#entryForm [name="work"]')?.focus(), 40);
 }
 
@@ -862,10 +864,29 @@ async function exportDiaryPdf(project,journal,scope,mode,explicitRange=null) {
  setStatus('PDF je pripremljen.');
  }catch(e){setStatus('PDF nije napravljen: '+e.message);}finally{stage.remove();pdfBusy=false;}
 }
+let sheetZoomCleanup=null;
+function setupSheetZoom(){
+ sheetZoomCleanup?.();
+ const viewport=document.querySelector('.sheet-viewport'),space=viewport?.firstElementChild,sheet=space?.firstElementChild;
+ if(!sheet)return;
+ let zoom=1,fit=1,pinch=null;
+ const apply=()=>{const scale=fit*zoom;sheet.style.transform='scale('+scale+')';space.style.width=(sheet.offsetWidth*scale)+'px';space.style.height=(sheet.offsetHeight*scale)+'px';};
+ const resize=()=>{fit=Math.min(1,viewport.clientWidth/sheet.offsetWidth);apply();};
+ const observer=new ResizeObserver(resize);observer.observe(viewport);observer.observe(sheet);
+ const toolbar=document.querySelector('.sheet-zoom-toolbar');
+ toolbar.addEventListener('click',e=>{const mode=e.target.closest('[data-zoom]')?.dataset.zoom;if(!mode)return;zoom=mode==='fit'?1:Math.max(1,Math.min(5,zoom*(mode==='in'?1.3:1/1.3)));apply();if(mode==='fit'){viewport.scrollLeft=0;viewport.scrollTop=0;}});
+ const distance=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+ const start=e=>{if(e.touches.length===2){pinch={distance:distance(e.touches),zoom};e.preventDefault();}};
+ const move=e=>{if(e.touches.length===2&&pinch){e.preventDefault();zoom=Math.max(1,Math.min(5,pinch.zoom*distance(e.touches)/Math.max(1,pinch.distance)));apply();}};
+ const end=()=>{pinch=null;};
+ viewport.addEventListener('touchstart',start,{passive:false});viewport.addEventListener('touchmove',move,{passive:false});viewport.addEventListener('touchend',end);viewport.addEventListener('touchcancel',end);
+ sheetZoomCleanup=()=>observer.disconnect();
+ resize();
+}
 function renderSingleEntry(project,journal){
  const entry=journal?.entries.find(e=>e.id===previewEntryId);
  if(!entry)return '<section class="panel"><p>List više nije dostupan.</p><button type="button" data-go="entries">Nazad na listove</button></section>';
- return `<section class="panel no-print"><div class="page-heading"><div><p class="eyebrow">${esc(project.name)} · ${esc(journal.title)}</p><h1>Pregled lista br. ${esc(entry.number)}</h1><p class="muted">${formatDate(entry.date)} · ${esc(weekday(entry.date))}</p></div><div class="actions tight"><button type="button" data-act="printSingleOptions" data-id="${esc(entry.id)}">${pageIcon('print')} Štampa</button><button type="button" class="primary" data-act="editEntry" data-id="${esc(entry.id)}">${pageIcon('edit')} Izmeni ovaj list</button><button type="button" data-go="entries">Nazad na listove</button></div></div></section>${journalSheet(project,journal,entry)}`;
+ return `<section class="panel no-print"><div class="page-heading"><div><p class="eyebrow">${esc(project.name)} · ${esc(journal.title)}</p><h1>Pregled lista br. ${esc(entry.number)}</h1><p class="muted">${formatDate(entry.date)} · ${esc(weekday(entry.date))}</p></div><div class="actions tight"><button type="button" data-act="printSingleOptions" data-id="${esc(entry.id)}">${pageIcon('print')} Štampa</button><button type="button" class="primary" data-act="editEntry" data-id="${esc(entry.id)}">${pageIcon('edit')} Izmeni ovaj list</button><button type="button" data-go="entries">Nazad na listove</button></div></div></section><div class="sheet-zoom-toolbar no-print"><button type="button" data-zoom="out" aria-label="Umanji">−</button><button type="button" data-zoom="fit">Prilagodi ekranu</button><button type="button" data-zoom="in" aria-label="Uvećaj">+</button></div><div class="sheet-viewport"><div class="sheet-scale-space">${journalSheet(project,journal,entry)}</div></div>`;
 }
 function renderPrint(project, journal) {
   const sampleMode = showSamplePdf || !journal;
