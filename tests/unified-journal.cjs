@@ -1,0 +1,28 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const src=fs.readFileSync(process.argv[2]||require('node:path').join(__dirname,'../test/app.js'),'utf8');
+let sequence=0;
+const c={state:{companies:[],investors:[],projects:[]},uid:()=>String(++sequence),today:()=> '2026-12-07',nextBusinessDate:()=> '2026-12-07',TRADE_OPTIONS:['Vodovod'],esc:x=>String(x??'').replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;')};
+vm.createContext(c);
+vm.runInContext(src.slice(src.indexOf('function normalizeEntry('),src.indexOf('function migrateLegacy(')),c);
+vm.runInContext(src.slice(src.indexOf('function entityName('),src.indexOf('function entryRow(')),c);
+const input={companyName:'Firma A',companyPib:'100',companyAddress:'Adresa A',investorName:'Investitor A',investorPib:'200',investorAddress:'Adresa I',projectName:'Objekat A',projectLocation:'Novi Pazar',title:'Dnevnik',trade:'Vodovod',contract:'U-1',offer:'P-1',responsible:'Izvođač',supervision:'Nadzor',designer:'Projektant',start:'2026-12-07',first:'5',status:'active',note:'Napomena'};
+const first=c.createUnifiedJournal(input);
+assert.equal(c.state.companies.length,1);assert.equal(c.state.investors.length,1);assert.equal(c.state.projects.length,1);assert.equal(first.lastNumber,4);
+const second=c.createUnifiedJournal({...input,companyName:'  FIRMA   A ',investorName:' INVESTITOR A ',projectName:'OBJEKAT A',contract:'U-2',companyAddress:'Ne menjaj'});
+assert.equal(c.state.companies.length,1);assert.equal(c.state.projects[0].journals.length,2);assert.notEqual(first.id,second.id);assert.equal(c.state.companies[0].address,'Adresa A');assert.equal(first.contract,'U-1');
+const snapshot=JSON.stringify(c.state);assert.throws(()=>c.createUnifiedJournal({...input,title:'   '}));assert.equal(JSON.stringify(c.state),snapshot);
+c.createUnifiedJournal({...input,companyName:'Firma B'});
+assert.equal(c.state.companies.length,2);assert.equal(c.state.projects.length,2);assert.notEqual(c.state.projects[0].investorId,c.state.projects[1].investorId);
+// Independent accounts use separate state; equal names are valid in both.
+const accountA=c.state;c.state={companies:[],investors:[],projects:[]};c.createUnifiedJournal(input);assert.equal(c.state.companies.length,1);assert.notEqual(c.state.companies[0].id,accountA.companies[0].id);
+c.activeCompany=()=>c.state.companies[0];c.projectCompany=p=>c.state.companies.find(x=>x.id===p.companyId);c.projectInvestor=p=>c.state.investors.find(x=>x.id===p.investorId);
+const html=c.renderJournalForm({journal:{}});
+for(const name of ['companyName','investorName','projectName','contract','offer','responsible','supervision','designer','start','first','status','note'])assert(html.includes('name="'+name+'"'));
+assert(!html.includes('name="contractor"'));assert(html.includes('list="diaryCompanies"'));assert(html.includes('list="diaryInvestors"'));assert(html.includes('list="diaryProjects"'));
+const elements=Object.fromEntries(Object.entries(input).map(([k,v])=>[k,{value:v}]));
+const form={elements};c.formObject=()=>Object.fromEntries(Object.entries(elements).map(([k,v])=>[k,v.value]));const lists={};c.$=id=>lists[id]??=( {innerHTML:''});
+c.updateUnifiedChoices(form,'companyName');assert.equal(elements.investorName.value,'');assert.equal(elements.projectName.value,'');assert.equal(elements.companyPib.value,'100');assert(elements.companyPib.readOnly);
+elements.investorName.value='Investitor A';c.updateUnifiedChoices(form,'investorName');assert.equal(elements.investorAddress.value,'Adresa I');assert(lists.diaryProjects.innerHTML.includes('Objekat A'));
+elements.projectName.value='Objekat A';c.updateUnifiedChoices(form,'projectName');assert.equal(elements.projectLocation.value,'Novi Pazar');assert(elements.projectLocation.readOnly);
+elements.companyName.value='Nova firma';c.updateUnifiedChoices(form,'companyName');assert.equal(elements.companyPib.value,'');assert.equal(elements.companyPib.readOnly,false);assert.equal(lists.diaryProjects.innerHTML,'');
+console.log('PASS: unified fields, autocomplete selection and dependent reset, normalized deduplication, independent journals, account-local lookup, validation without partial writes, preservation of existing data');
