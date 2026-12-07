@@ -784,6 +784,50 @@ function renderPreviousReference(entry) {
   return `<aside id="previousReference" class="previous-preview panel no-print"><div class="reference-heading"><div><p class="eyebrow">Podsetnik dok pišete</p><h2>Prethodna strana ${entry.number}</h2><p class="muted">${formatDate(entry.date)} · ${weekday(entry.date)}</p></div><button type="button" class="mobile-only" data-act="closePrevious">Zatvori</button></div><div class="previous-summary"><div class="previous-meta"><span>Radnika: <b>${totalWorkers(entry)}</b></span><span>Mehanizacija: <b>${esc(entry.machinery || '—')}</b></span></div><section><h3>Opis rada</h3><p>${esc(entry.work || '—')}</p></section><section><h3>Primedbe</h3><p>${esc(entry.remarks || '—')}</p></section></div></aside>`;
 }
 
+let preparedPdf = null;
+let pdfBusy = false;
+function pdfButtons(scope, enabled) {
+ return ['Preuzmi PDF','Podeli PDF','Pošalji e-mailom'].map((label,i)=>`<button type="button" data-act="exportPdf" data-mode="${['download','share','email'][i]}" data-scope="${scope}"${enabled?'':' disabled'}>${label}</button>`).join('');
+}
+function savePdfFile(file) {
+ const url=URL.createObjectURL(file);const a=document.createElement('a');a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+function showPdfShare(file,mode) {
+ preparedPdf=file;
+ document.getElementById('pdfShareReady')?.remove();
+ const panel=document.createElement('section');panel.id='pdfShareReady';panel.className='panel no-print';
+ panel.innerHTML='<p><strong>PDF je pripremljen.</strong> '+(mode==='email'?'Izaberite aplikaciju za e-mail u meniju za deljenje. Na računaru možete preuzeti dokument i ručno ga priložiti.':'Izaberite aplikaciju za deljenje dokumenta.')+'</p><div class="actions"><button type="button" class="primary" data-act="shareReadyPdf">Otvori meni za deljenje</button><button type="button" data-act="downloadReadyPdf">Preuzmi PDF</button>'+(mode==='email'?'<button type="button" data-act="openPdfMail">Otvori e-mail bez priloga</button>':'')+'</div>';
+ document.querySelector('.print-controls')?.after(panel);
+ if(!navigator.canShare?.({files:[file]}))panel.querySelector('[data-act="shareReadyPdf"]').disabled=true;
+ panel.scrollIntoView({block:'nearest'});
+}
+async function exportDiaryPdf(project,journal,scope,mode) {
+ if(pdfBusy||!journal)return;
+ const range=scope==='range'?rangeValues():null;if(scope==='range'&&!range)return;
+ const entries=orderedEntries(journal).filter(e=>!range||(e.number>=range.from&&e.number<=range.to));if(!entries.length)return;
+ if(!window.html2canvas||!window.jspdf?.jsPDF){setStatus('PDF biblioteka nije učitana. Osvežite aplikaciju ili koristite štampu.');return;}
+ pdfBusy=true;preparedPdf=null;
+ const stage=document.createElement('div');stage.style.cssText='position:fixed;left:-12000px;top:0;width:1123px;background:white;pointer-events:none;';document.body.append(stage);
+ try {
+ const pdf=new window.jspdf.jsPDF({orientation:'landscape',unit:'mm',format:'a4',compress:true});
+ for(let i=0;i<entries.length;i++){
+ setStatus('Priprema PDF-a: '+(i+1)+' / '+entries.length);
+ stage.innerHTML=journalSheet(project,journal,entries[i]);
+ const sheet=stage.firstElementChild;sheet.style.margin='0';
+ await document.fonts?.ready;
+ const canvas=await window.html2canvas(sheet,{scale:2,backgroundColor:'#ffffff',logging:false,windowWidth:1400});
+ const height=canvas.height*281.6/canvas.width;
+ if(height>178)throw new Error('List '+entries[i].number+' je predugačak za A4. Koristite štampu ili skratite sadržaj.');
+ if(i)pdf.addPage('a4','landscape');
+ pdf.addImage(canvas,'PNG',7.7,25,281.6,height,undefined,'FAST');canvas.width=canvas.height=1;
+ }
+ const safe=v=>String(v||'').replace(/[^\p{L}\p{N}-]+/gu,'_').slice(0,65);
+ const filename='Gradjevinski_dnevnik_'+safe(project.name)+'_'+safe(journal.title)+'_'+entries[0].number+'-'+entries.at(-1).number+'.pdf';
+ const file=new File([pdf.output('blob')],filename,{type:'application/pdf'});
+ if(mode==='download')savePdfFile(file);else showPdfShare(file,mode);
+ setStatus('PDF je pripremljen.');
+ }catch(e){setStatus('PDF nije napravljen: '+e.message);}finally{stage.remove();pdfBusy=false;}
+}
 function renderPrint(project, journal) {
   const sampleMode = showSamplePdf || !journal;
   const currentProject = sampleMode ? SAMPLE_PROJECT : project;
@@ -795,7 +839,7 @@ function renderPrint(project, journal) {
   if (!printTo) printTo = lastNumber;
   const selected = sampleMode || printMode === 'all' ? allEntries : allEntries.filter(entry => entry.number >= Number(printFrom) && entry.number <= Number(printTo));
   return `<section class="panel print-controls no-print"><div class="page-heading"><div><p class="eyebrow">${sampleMode ? 'Vizuelni primer prema obrascu' : `${esc(project.name)} · ${esc(journal.title)}`}</p><h1>Štampa građevinskog dnevnika</h1><p class="muted">Svaka sačuvana strana izlazi kao poseban horizontalni A4 list. Možete štampati ceo dnevnik ili samo raspon strana.</p></div></div>
-    ${sampleMode ? `<div class="notice"><strong>Ovo je samo primer izgleda.</strong> Ne ulazi u vašu evidenciju.</div><div class="actions"><button type="button" class="primary" data-act="printShown">Štampaj primer</button>${journal ? '<button type="button" data-act="hideSamplePdf">Vrati moj dnevnik</button>' : '<button type="button" data-act="addProject">Dodaj gradilište</button>'}</div>` : `<div class="print-options"><div class="print-option"><h2>Ceo dnevnik</h2><p class="muted">Sve sačuvane strane ovog dnevnika, redom.</p><button type="button" class="primary" data-act="printJournal"${allEntries.length ? '' : ' disabled'}>Štampaj ceo dnevnik</button></div><div class="print-option"><h2>Strane od–do</h2><div class="range-row"><label><span>Od strane</span><input id="printFrom" type="number" min="${firstNumber}" max="${lastNumber}" value="${esc(printFrom)}"></label><label><span>Do strane</span><input id="printTo" type="number" min="${firstNumber}" max="${lastNumber}" value="${esc(printTo)}"></label></div><div class="actions"><button type="button" data-act="previewRange"${allEntries.length ? '' : ' disabled'}>Prikaži raspon</button><button type="button" class="primary" data-act="printRange"${allEntries.length ? '' : ' disabled'}>Štampaj strane od–do</button></div></div></div><div class="actions"><button type="button" data-act="showSamplePdf">Pogledaj primer obrasca</button><button type="button" data-go="entries">Nazad na strane</button></div>`}
+    ${sampleMode ? `<div class="notice"><strong>Ovo je samo primer izgleda.</strong> Ne ulazi u vašu evidenciju.</div><div class="actions"><button type="button" class="primary" data-act="printShown">Štampaj primer</button>${journal ? '<button type="button" data-act="hideSamplePdf">Vrati moj dnevnik</button>' : '<button type="button" data-act="addProject">Dodaj gradilište</button>'}</div>` : `<div class="print-options"><div class="print-option"><h2>Ceo dnevnik</h2><p class="muted">Sve sačuvane strane ovog dnevnika, redom.</p><button type="button" class="primary" data-act="printJournal"${allEntries.length ? '' : ' disabled'}>Štampaj ceo dnevnik</button><div class="actions">${pdfButtons("all",allEntries.length)}</div></div><div class="print-option"><h2>Strane od–do</h2><div class="range-row"><label><span>Od strane</span><input id="printFrom" type="number" min="${firstNumber}" max="${lastNumber}" value="${esc(printFrom)}"></label><label><span>Do strane</span><input id="printTo" type="number" min="${firstNumber}" max="${lastNumber}" value="${esc(printTo)}"></label></div><div class="actions"><button type="button" data-act="previewRange"${allEntries.length ? '' : ' disabled'}>Prikaži raspon</button><button type="button" class="primary" data-act="printRange"${allEntries.length ? '' : ' disabled'}>Štampaj strane od–do</button>${pdfButtons("range",allEntries.length)}</div></div></div><div class="actions"><button type="button" data-act="showSamplePdf">Pogledaj primer obrasca</button><button type="button" data-go="entries">Nazad na strane</button></div>`}
   </section>${selected.length ? `<div class="print-preview-label no-print">Prikazano: ${sampleMode ? 'primer jedne strane' : printMode === 'all' ? `ceo dnevnik (${selected.length} strana)` : `strane ${printFrom}–${printTo} (${selected.length})`}</div>${selected.map(entry => journalSheet(currentProject, currentJournal, entry)).join('')}` : '<section class="panel no-print"><div class="empty">Nema sačuvanih strana u izabranom rasponu.</div></section>'}`;
 }
 
@@ -1009,7 +1053,7 @@ document.addEventListener('click', event => {
       printMode = 'all'; printFrom = ''; printTo = '';
       go('print');
       if (action === 'diaryPdf') setStatus('Za PDF izaberite „Sačuvaj kao PDF“ u dijalogu štampe.');
-      if (found.journal.entries.length) window.setTimeout(() => window.print(), 150);
+      if (action === 'diaryPrint' && found.journal.entries.length) window.setTimeout(() => window.print(), 150);
     }
     return;
   } else if (action === 'addCompany') {
@@ -1205,6 +1249,14 @@ document.addEventListener('click', event => {
     showSamplePdf = false;
     printMode = 'all';
     render();
+  } else if (action === 'exportPdf') {
+    exportDiaryPdf(project,journal,button.dataset.scope,button.dataset.mode);
+  } else if (action === 'shareReadyPdf' && preparedPdf) {
+    if(navigator.canShare?.({files:[preparedPdf]}))navigator.share({files:[preparedPdf]}).catch(e=>{if(e.name!=='AbortError')setStatus('Deljenje nije uspelo. Preuzmite PDF.');});
+  } else if (action === 'downloadReadyPdf' && preparedPdf) {
+    savePdfFile(preparedPdf);
+  } else if (action === 'openPdfMail' && preparedPdf) {
+    window.location.href='mailto:?subject='+encodeURIComponent(preparedPdf.name)+'&body='+encodeURIComponent('Poštovani,\n\nU prilogu je građevinski dnevnik.\n\nSrdačan pozdrav');
   } else if (action === 'printShown') {
     window.print();
   } else if (action === 'printJournal') {
