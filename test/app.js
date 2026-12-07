@@ -625,7 +625,7 @@ function renderJournalBrowser(archived) {
 
 function renderSettings() {
   return `<section class="panel"><div class="page-heading"><div><p class="eyebrow">Podešavanja</p><h1>Podešavanja aplikacije</h1><p class="muted">Osnovne informacije o trenutnoj fazi Smart Dnevnika.</p></div></div>
-    <div class="account-profile-settings"><h2>Moj profil</h2><p>${esc(window.SmartCloud.displayName)}</p><button type="button" data-account="accountProfile">Izmeni ime i prezime</button></div><div class="local-notice"><span class="storage-dot" aria-hidden="true"></span><div><strong>Podaci se čuvaju u Supabase bazi</strong><p>Izmene se sinhronizuju između uređaja. Lokalna kopija čuva izmene dok veza nije dostupna. Proverite indikator čuvanja pre promene uređaja.</p></div></div>
+    <div class="account-profile-settings"><h2>Moj profil</h2><p>${esc(window.SmartCloud.displayName)}</p><div class="settings-account-actions"><button type="button" data-account="accountProfile">Izmeni ime i prezime</button><button type="button" data-account="accountPassword">Promeni lozinku</button>${window.SmartCloud.profile?.is_admin ? '<button type="button" data-account="legacyImport">Prenesi stare lokalne podatke</button>' : ''}</div></div><div class="local-notice"><span class="storage-dot" aria-hidden="true"></span><div><strong>Podaci se čuvaju u Supabase bazi</strong><p>Izmene se sinhronizuju između uređaja. Lokalna kopija čuva izmene dok veza nije dostupna. Proverite indikator čuvanja pre promene uređaja.</p></div></div>
     <dl class="summary-list"><div><dt>Jezik</dt><dd>Srpski, latinica</dd></div><div><dt>Način čuvanja</dt><dd>Supabase i lokalna rezervna kopija</dd></div><div><dt>Verzija</dt><dd>Smart Dnevnik – Faza 2</dd></div></dl>
   </section>`;
 }
