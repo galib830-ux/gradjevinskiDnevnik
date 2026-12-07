@@ -631,3 +631,5 @@ label { color: #52525b; font-size: .82rem; font-weight: 620; }
 @media print{.sheet-viewport,.sheet-scale-space{display:block!important;width:auto!important;height:auto!important;overflow:visible!important;margin:0!important}.sheet-scale-space>.original-sheet.journal-sheet{position:static!important;transform:none!important;margin:0!important}}
 
 .original-top .original-ident,.original-top .original-investor{display:flex;flex-direction:column;justify-content:space-between}.original-top .original-investor{justify-content:space-evenly}.original-top .original-ident>div,.original-top .original-investor>div{display:flex;align-items:baseline;gap:1mm;white-space:nowrap;min-width:0}.original-top .original-ident u,.original-top .original-investor u{flex:1;min-width:0;white-space:normal;text-decoration:none;border-bottom:.5pt solid black;min-height:3mm}.original-top .original-ident{font-size:9pt}
+
+.original-top .original-ident{font-size:10pt;justify-content:space-evenly}

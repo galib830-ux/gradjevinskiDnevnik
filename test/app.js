@@ -923,7 +923,7 @@ function journalSheet(project,journal,entry) {
  const rules=Array.from({length:19},()=>'<div class="journal-rule"></div>').join('');
  return `<article class="journal-sheet original-sheet">
  <div class="original-frame">
- <div class="original-top"><div class="original-ident"><div>Izvođač: <u>${blank(journal.contractor||company?.name)}</u></div><div>Adresa: <u>${blank(journal.contractorAddress??company?.address)}</u></div><div>Mesto: <u>${blank(journal.contractorCity??company?.city)}</u></div><div>Objekat: <u>${blank(project.name)}</u></div><div>Lokacija objekta: <u>${blank(project.location)}</u></div></div>
+ <div class="original-top"><div class="original-ident"><div>Izvođač: <u>${blank(journal.contractor||company?.name)}</u></div><div>Objekat: <u>${blank(project.name)}</u></div><div>Mesto: <u>${blank(project.location)}</u></div></div>
  <div class="original-investor"><div>Investitor: <u>${blank(journal.investorName??investor?.name??project.investor)}</u></div><div>Adresa: <u>${blank(journal.investorAddress??investor?.address)}</u></div><div>Mesto: <u>${blank(journal.investorCity??investor?.city)}</u></div></div>
  <div class="original-title"><strong>GRAĐEVINSKI DNEVNIK</strong><div>Dan: <u>${blank(weekday(entry.date))}</u> Datum: <u>${blank(formatDate(entry.date))}</u></div></div><div class="original-number">${String(entry.number).padStart(2,'0')}</div></div>
  <div class="original-meta"><div class="original-hours"><div>Radno vreme:</div><div class="original-shifts">${[1,2,3].map(i=>`<div><span>${['I','II','III'][i-1]} Smena od</span><u>${blank(entry['shift'+i+'From'])}</u><span>do</span><u>${blank(entry['shift'+i+'To'])}</u><span>ukupno</span><u>${blank(entry['shift'+i+'Hours'])}</u><span>čas.</span></div>`).join('')}</div></div>
