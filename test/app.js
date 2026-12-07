@@ -48,7 +48,7 @@ const SAMPLE_ENTRY = {
   remarks: 'Izvršena vizuelna kontrola spojeva i pričvršćenja. Manje pomeranje trase usaglašeno sa stručnim nadzorom.'
 };
 
-const SETTINGS_DEFAULTS={skipSaturday:true,skipSunday:true,copyHours:true,copyStaff:true,cover:true,monochrome:false};
+const SETTINGS_DEFAULTS={skipSaturday:true,skipSunday:true,copyHours:true,copyStaff:true,cover:true,monochrome:false,darkMode:false,tutorialSeen:false};
 let state = loadState();
 let tab = 'dashboard';
 let companyDraft = null;
@@ -282,6 +282,7 @@ function normalizeState(data) {
   if (activeProjectCompany && companies.some(company => company.id === activeProjectCompany)) activeCompanyId = activeProjectCompany;
   return {
     version: 5,
+    trash:Array.isArray(source.trash)?source.trash:[],
     settings:Object.fromEntries(Object.entries(SETTINGS_DEFAULTS).map(([key,value])=>[key,typeof source.settings?.[key]==='boolean'?source.settings[key]:value])),
     companies,
     investors,
@@ -448,6 +449,7 @@ function go(nextTab) {
 }
 
 function render() {
+  document.documentElement.classList.toggle('smart-dark',state.settings.darkMode);
   sheetZoomCleanup?.();sheetZoomCleanup=null;
   document.getElementById('adminPanel')?.remove();
   renderNavigation();
@@ -467,6 +469,8 @@ function render() {
   else if (tab === 'print') view.innerHTML = renderPrint(project, journal);
   else if (tab === 'backup') view.innerHTML = renderBackup();
   else if (tab === 'settings') view.innerHTML = renderSettings();
+  else if(tab==='help') view.innerHTML=renderHelp();
+  else if(tab==='trash') view.innerHTML=renderTrash();
   if ($('journalForm')?.elements.companyName) updateUnifiedChoices($('journalForm'), '');
   updateDateHint();
   if(tab==='new')initPdfLineLimits();
@@ -506,7 +510,7 @@ function renderMasterData() {
 
 function renderContextBar() {
   const bar = $('projectBar');
-  if (['dashboard', 'master', 'companies', 'investors', 'projects', 'journals', 'backup', 'settings'].includes(tab)) {
+  if (['dashboard', 'master', 'companies', 'investors', 'projects', 'journals', 'backup', 'settings','help','trash'].includes(tab)) {
     bar.innerHTML = '';
     return;
   }
@@ -534,7 +538,7 @@ function renderDashboard() {
   const recent = [...journals]
     .filter(({project, journal}) => !query || [journal.title, journal.trade, journal.contract, project.name, project.investor, projectCompany(project)?.name].join(' ').toLocaleLowerCase('sr-Latn').includes(query))
     .sort((a, b) => journalActivity(b.journal).localeCompare(journalActivity(a.journal)))
-    .slice(0, 6);
+    .slice(0, query ? journals.length : 6);
   const activeCount = journals.filter(({journal}) => journal.status !== 'finished').length;
   const archivedCount = journals.length - activeCount;
   const pages = journals.reduce((sum, {journal}) => sum + journal.entries.length, 0);
@@ -546,9 +550,10 @@ function renderDashboard() {
   ];
   return `<div class="smart-dashboard"><div class="page-heading"><div><p class="eyebrow">Pregled vašeg naloga</p><h1>${window.SmartCloud.fullName ? `Zdravo, ${esc(window.SmartCloud.fullName)}!` : 'Radna površina'}</h1><p class="muted">Svi vaši izvođači, objekti i dnevnici na jednom mestu.</p></div><button type="button" class="primary" data-act="quickNewJournal">Novi dnevnik</button></div>
     <section class="stats-grid" aria-label="Statistika naloga">${stats.map(([label,value,icon]) => `<article class="stat-card"><div class="stat-label"><small>${label}</small>${navIcon(icon)}</div><strong>${value}</strong></article>`).join('')}</section>
-    <section class="panel recent-diaries"><div class="page-heading"><div><h2>Poslednje korišćeni dnevnici</h2><p class="muted">Otvorite dnevnik i pregledajte sačuvane listove.</p></div><button type="button" data-go="journals">Svi dnevnici</button></div>
+    ${!query&&journals.some(x=>x.journal.favorite)?`<section class="panel"><h2>Omiljeni dnevnici</h2><div class="favorites-grid">${journals.filter(x=>x.journal.favorite).map(({project,journal})=>`<article class="trash-row"><div><strong>${esc(journal.title)}</strong><small>${esc(project.name)}</small></div>${favoriteButton(journal)}<button data-act="openJournal" data-id="${esc(journal.id)}" type="button">Otvori</button></article>`).join('')}</div></section>`:''}
+    <section class="panel recent-diaries"><div class="page-heading"><div><h2>${query?'Rezultati pretrage':'Poslednje korišćeni dnevnici'}</h2><p class="muted">Otvorite dnevnik i pregledajte sačuvane listove.</p></div><button type="button" data-go="journals">Svi dnevnici</button></div>
     <div class="dashboard-toolbar"><label><span>Pretraga dnevnika</span><input id="dashboardSearch" type="search" value="${esc(dashboardSearch)}" placeholder="Naziv, izvođač, objekat ili ugovor"></label><label><span>Aktivna firma za novi dnevnik</span><select id="activeCompanySelect">${state.companies.map(item => `<option value="${esc(item.id)}"${item.id === state.activeCompanyId ? ' selected' : ''}>${esc(item.name)}</option>`).join('')}</select></label></div>
-    ${recent.length ? `<div class="recent-list">${recent.map(({project,journal})=>`<article class="recent-row"><div class="recent-icon">${navIcon('journals')}</div><div class="recent-info"><h3>${esc(journal.title)}</h3><p>${esc(projectCompany(project)?.name || '—')} · ${esc(project.name)}</p><small>${esc(journal.trade || '—')} · ${journal.entries.length} listova</small></div><div class="recent-meta"><span class="status-badge ${journal.status === 'finished' ? 'finished' : ''}">${journal.status === 'finished' ? 'Arhiviran' : 'Aktivan'}</span><small>${formatDate(journalActivity(journal).slice(0,10))}</small></div><button type="button" class="${journal.status === 'finished' ? '' : 'primary'}" data-act="${journal.status === 'finished' ? 'openJournal' : 'continueDiary'}" data-id="${esc(journal.id)}">Pregledaj listove</button></article>`).join('')}</div>` : `<div class="empty"><h3>${query ? 'Nema rezultata pretrage' : 'Vaš prvi dnevnik počinje ovde'}</h3><p>${query ? 'Pokušajte drugi naziv, objekat ili ugovor.' : 'Kreirajte dnevnik i počnite da vodite evidenciju radova.'}</p>${query ? '' : '<button type="button" class="primary" data-act="quickNewJournal">Novi dnevnik</button>'}</div>`}
+    ${recent.length ? `<div class="recent-list">${recent.map(({project,journal})=>`<article class="recent-row"><div class="recent-icon">${navIcon('journals')}</div><div class="recent-info"><h3>${esc(journal.title)}</h3><p>${esc(projectCompany(project)?.name || '—')} · ${esc(project.name)}</p><small>${esc(journal.trade || '—')} · ${journal.entries.length} listova</small></div>${favoriteButton(journal)}<div class="recent-meta"><span class="status-badge ${journal.status === 'finished' ? 'finished' : ''}">${journal.status === 'finished' ? 'Arhiviran' : 'Aktivan'}</span><small>${formatDate(journalActivity(journal).slice(0,10))}</small></div><button type="button" class="${journal.status === 'finished' ? '' : 'primary'}" data-act="${journal.status === 'finished' ? 'openJournal' : 'continueDiary'}" data-id="${esc(journal.id)}">Pregledaj listove</button></article>`).join('')}</div>` : `<div class="empty"><h3>${query ? 'Nema rezultata pretrage' : 'Vaš prvi dnevnik počinje ovde'}</h3><p>${query ? 'Pokušajte drugi naziv, objekat ili ugovor.' : 'Kreirajte dnevnik i počnite da vodite evidenciju radova.'}</p>${query ? '' : '<button type="button" class="primary" data-act="quickNewJournal">Novi dnevnik</button>'}</div>`}
     </section></div>`;
 }
 
@@ -597,7 +602,7 @@ function hierarchyJournalCard(project, journal) {
   const archived = journal.status === 'finished';
   const modified = journal.updatedAt ? new Date(journal.updatedAt) : null;
   const date = modified && !Number.isNaN(modified.getTime()) ? modified.toLocaleDateString('sr-Latn-RS') : '—';
-  return `<article class="diary-tile"><div class="diary-tile-top">${navIcon('journals')}<span class="status-badge ${archived ? 'finished' : ''}">${archived ? 'Arhiviran' : 'Aktivan'}</span></div><h2>${esc(journal.title)}</h2><p class="muted">${esc(journal.trade || 'Vrsta radova nije uneta')}</p><dl class="diary-facts"><div><dt>Broj listova</dt><dd>${journal.entries.length}</dd></div><div><dt>Poslednja izmena</dt><dd>${esc(date)}</dd></div></dl><div class="diary-actions"><button type="button" class="primary" data-act="${archived ? 'openJournal' : 'continueDiary'}" data-id="${esc(journal.id)}">Pregledaj listove</button><button type="button" data-act="diaryPrint" data-id="${esc(journal.id)}"${journal.entries.length ? '' : ' disabled'}>Štampa</button><button type="button" data-act="diaryPdf" data-id="${esc(journal.id)}"${journal.entries.length ? '' : ' disabled'}>PDF</button><button type="button" data-act="archiveDiary" data-id="${esc(journal.id)}">${archived ? 'Vrati iz arhive' : 'Arhiviraj'}</button><button type="button" data-act="editJournal" data-id="${esc(journal.id)}">Podaci dnevnika</button></div></article>`;
+  return `<article class="diary-tile"><div class="diary-tile-top">${navIcon('journals')}${favoriteButton(journal)}<span class="status-badge ${archived ? 'finished' : ''}">${archived ? 'Arhiviran' : 'Aktivan'}</span></div><h2>${esc(journal.title)}</h2><p class="muted">${esc(journal.trade || 'Vrsta radova nije uneta')}</p><dl class="diary-facts"><div><dt>Broj listova</dt><dd>${journal.entries.length}</dd></div><div><dt>Poslednja izmena</dt><dd>${esc(date)}</dd></div></dl><div class="diary-actions"><button type="button" class="primary" data-act="${archived ? 'openJournal' : 'continueDiary'}" data-id="${esc(journal.id)}">Pregledaj listove</button><button type="button" data-act="diaryPrint" data-id="${esc(journal.id)}"${journal.entries.length ? '' : ' disabled'}>Štampa</button><button type="button" data-act="diaryPdf" data-id="${esc(journal.id)}"${journal.entries.length ? '' : ' disabled'}>PDF</button><button type="button" data-act="archiveDiary" data-id="${esc(journal.id)}">${archived ? 'Vrati iz arhive' : 'Arhiviraj'}</button><button type="button" data-act="editJournal" data-id="${esc(journal.id)}">Podaci dnevnika</button><button type="button" data-act="deleteJournal" data-id="${esc(journal.id)}">Premesti u korpu</button></div></article>`;
 }
 function renderJournalBrowser(archived) {
   const browser = journalBrowsers[archived ? 'backup' : 'journals'];
@@ -627,6 +632,31 @@ function renderJournalBrowser(archived) {
   return `<section class="panel diary-browser"><div class="page-heading"><div><p class="eyebrow">Izvođač → Investitor → Objekat → Dnevnici</p><h1>${title}</h1><p class="muted">${archived ? 'Završeni dnevnici, sa svim sačuvanim listovima.' : 'Izaberite izvođača, investitora i objekat.'}</p></div>${archived ? '' : '<button type="button" class="primary" data-act="quickNewJournal">Novi dnevnik</button>'}</div><nav class="diary-breadcrumb" aria-label="Putanja dnevnika">${crumbs.join('')}</nav><div class="diary-toolbar"><button type="button" data-act="diaryLevel" data-depth="${Math.max(0, level - 1)}"${level ? '' : ' disabled'}>← Nazad</button><label><input id="diarySearch" aria-label="Pretraži dnevnike" type="search" placeholder="Pretraži naziv, radove ili ugovor…" value="${esc(browser.query)}"></label></div><h2 class="hierarchy-heading">${['Izvođači','Investitori','Objekti','Građevinski dnevnici'][level]}</h2><div class="diary-grid">${cards || '<div class="empty">Nema dnevnika za ovaj izbor. Promenite pretragu ili se vratite korak nazad.</div>'}</div></section>`;
 }
 
+const HELP_TOPICS=[
+ ['Kreiranje prvog dnevnika','Izaberite Novi dnevnik. Unesite izvođača, investitora, objekat i adresu. Izaberite vrstu radova, početni datum i broj lista. Postojeći nazivi nude se tokom kucanja. Sačuvajte dnevnik.'],
+ ['Popunjavanje lista','Otvorite Moji dnevnici, izaberite izvođača, investitora, objekat i dnevnik. Pritisnite Novi list. Popunite datum, smene, radnike i opis rada. Brojač prikazuje zauzete PDF linije. Kada dođete do 19 linija, nastavite na novom listu.'],
+ ['Pregled i štampanje','Otvorite sačuvani list. Strelicama prelazite na prethodni ili sledeći. Izaberite Štampa ili PDF. Naslovna strana se dodaje samo kada izaberete ceo dnevnik i kada je uključena u podešavanjima. U prozoru štampe isključite Headers and footers.'],
+ ['Čuvanje i sinhronizacija','Ikonica oblaka prikazuje stanje čuvanja. Pre promene uređaja proverite da je baza potvrdila čuvanje. Bez interneta izmene ostaju lokalno. Ako postoji sukob izmena, prvo preuzmite lokalnu kopiju.'],
+ ['Arhiviranje i korpa','Završeni dnevnik arhivirajte. Obrisani listovi i dnevnici nalaze se u korpi, gde ih možete vratiti. Ako nedostaje nadređeni objekat ili dnevnik, prvo ga vratite ili se obratite administratoru.'],
+ ['Instalacija na telefonu','Na iPhone-u otvorite Smart Dnevnik u Safari-ju, pritisnite Deljenje pa Dodaj na početni ekran. Na Androidu otvorite meni Chrome-a i izaberite Dodaj na početni ekran ako je dostupno.'],
+ ['Bezbednost i rezervne kopije','Koristite jedinstvenu lozinku od najmanje 12 znakova. Iz Podešavanja preuzmite JSON rezervnu kopiju. Nemojte brisati podatke pregledača pre potvrde sinhronizacije.'],
+ ['Pomoć i prijava problema','Obratite se administratoru naloga. Navedite uređaj, pregledač, korake koji izazivaju problem i vreme pojave. Ne šaljite lozinku ili poverljive podatke.']
+];
+let helpQuery='';
+function renderHelp(){const q=helpQuery.trim().toLocaleLowerCase('sr-Latn');return `<section class="panel help-panel"><div class="page-heading"><div><h1>Kako vam možemo pomoći?</h1><p class="muted">Uputstva za Smart Dnevnik</p></div><button data-go="settings" type="button">Nazad</button></div><input id="helpSearch" type="search" placeholder="Pretražite uputstva…" value="${esc(helpQuery)}"><div class="help-hero"><h2>Prvi koraci</h2><p>Naučite osnovne funkcije kroz 6 koraka.</p><button type="button" class="primary" data-act="startTutorial">Započni tutorijal</button></div><div id="helpResults">${helpArticles(q)}</div><button type="button" data-act="showNews">Šta je novo?</button></section>`;}
+function helpArticles(q){return HELP_TOPICS.filter(x=>x.join(' ').toLocaleLowerCase('sr-Latn').includes(q)).map(([title,body])=>`<details class="settings-group"><summary><strong>${esc(title)}</strong><span>›</span></summary><div class="settings-content"><p>${esc(body)}</p></div></details>`).join('')||'<p>Nema rezultata.</p>';}
+function showTutorial(){
+ if(document.getElementById('smartTutorial'))return;
+ const dialog=document.createElement('dialog');dialog.id='smartTutorial';dialog.className='smart-guide no-print';let index=0;
+ const steps=HELP_TOPICS.slice(0,6);
+ const draw=()=>{const [title,body]=steps[index];dialog.innerHTML=`<div class="guide-top"><small>Korak ${index+1} od 6</small><button type="button" data-guide="close" aria-label="Zatvori">×</button></div><h2>${esc(title)}</h2><div class="guide-illustration">${navIcon(['journals','projects','journals','backup','backup','settings'][index])}</div><p>${esc(body)}</p><div class="guide-progress">${steps.map((_,i)=>'<span class="'+(i<=index?'done':'')+'"></span>').join('')}</div><div class="actions"><button type="button" data-guide="back" ${index===0?'disabled':''}>Nazad</button><button type="button" data-guide="close">Preskoči</button><button class="primary" type="button" data-guide="next">${index===5?'Završi':'Dalje'}</button></div>`;};
+ dialog.addEventListener('click',e=>{const action=e.target.closest('[data-guide]')?.dataset.guide;if(action==='back'){index=Math.max(0,index-1);draw();}if(action==='next'){if(index===5)dialog.close();else{index++;draw();}}if(action==='close')dialog.close();});
+ dialog.addEventListener('close',()=>{dialog.remove();if(!state.settings.tutorialSeen){state.settings.tutorialSeen=true;persist('');}},{once:true});document.body.append(dialog);draw();dialog.showModal();
+}
+function showNews(){const d=document.createElement('dialog');d.className='smart-guide no-print';d.innerHTML='<h2>Šta je novo u Smart Dnevniku?</h2><p>Centar za pomoć i tutorijal, omiljeni dnevnici, korpa, lična podešavanja, naslovna strana i indikator sinhronizacije.</p><button type="button" class="primary">U redu</button>';d.querySelector('button').onclick=()=>d.close();d.onclose=()=>d.remove();document.body.append(d);d.showModal();}
+function renderTrash(){return `<section class="panel"><div class="page-heading"><div><h1>Korpa</h1><p class="muted">Obrisani dnevnici i listovi. Podaci se ne brišu automatski.</p></div><button type="button" data-go="backup">Nazad</button></div>${state.trash.length?state.trash.map(t=>`<article class="trash-row"><div><strong>${esc(t.kind==='journal'?t.item.title:'List br. '+t.item.number)}</strong><small>${esc(t.label||'')} · ${esc(t.deletedAt?.slice(0,10)||'')}</small></div><button type="button" data-act="restoreTrash" data-id="${esc(t.id)}">Vrati</button></article>`).join(''):'<p class="empty">Korpa je prazna.</p>'}</section>`;}
+function restoreTrash(id){const t=state.trash.find(x=>x.id===id);if(!t)return;const p=state.projects.find(x=>x.id===t.projectId);if(!p){setStatus('Nedostaje objekat. Obratite se administratoru.');return;}if(t.kind==='journal'){if(p.journals.some(j=>j.id===t.item.id)){setStatus('Dnevnik već postoji.');return;}p.journals.push(normalizeJournal(t.item));}else{const j=p.journals.find(j=>j.id===t.journalId);if(!j){setStatus('Prvo vratite dnevnik iz korpe.');return;}if(j.entries.some(e=>e.id===t.item.id||e.number===t.item.number)){setStatus('List sa tim brojem već postoji.');return;}j.entries.push(normalizeEntry(t.item));j.lastNumber=Math.max(j.lastNumber,t.item.number);j.updatedAt=new Date().toISOString();}state.trash=state.trash.filter(x=>x.id!==id);persist('Podatak je vraćen iz korpe.');render();}
+function favoriteButton(journal){return `<button type="button" class="favorite-button" data-act="favoriteDiary" data-id="${esc(journal.id)}" aria-pressed="${!!journal.favorite}" aria-label="${journal.favorite?'Ukloni iz omiljenih':'Dodaj u omiljene'}" title="Omiljeni dnevnik">${journal.favorite?'★':'☆'}</button>`;}
 function renderSettings(){
  const toggle=(key,label,description)=>`<label class="settings-toggle"><span><strong>${label}</strong><small>${description}</small></span><input type="checkbox" role="switch" data-setting="${key}" ${state.settings[key]?'checked':''}></label>`;
  const section=(title,description,content)=>`<details class="settings-group"${['Podešavanja dnevnika','PDF i štampanje'].includes(title)?' open':''}><summary><span class="settings-category-icon" aria-hidden="true">${({ 'Moj profil':'<path d="M20 21v-2a7 7 0 0 0-14 0v2"/><circle cx="13" cy="7" r="4"/>','Podešavanja dnevnika':'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>','PDF i štampanje':'<path d="M6 9V3h12v6M6 18H3V9h18v9h-3M6 14h12v7H6z"/>','Podaci i sinhronizacija':'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>','Pomoć i podrška':'<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3l-1 1v1m0 3h.01"/>'}[title]||'').replace(/^/,'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">')+'</svg>'}</span><span class="settings-category-text"><strong>${title}</strong><small>${description}</small></span><span aria-hidden="true" class="settings-chevron">›</span></summary><div class="settings-content">${content}</div></details>`;
@@ -635,7 +665,8 @@ function renderSettings(){
  ${section('Podešavanja dnevnika','Radni dani i automatski prenos podataka',toggle('skipSaturday','Preskači subotu','Automatski predloženi datumi novih listova.')+toggle('skipSunday','Preskači nedelju','Datum uvek možete ručno promeniti.')+toggle('copyHours','Prenosi radno vreme','Preuzmi smene sa prethodnog lista; inače koristi 08:00–16:00 za prvu smenu.')+toggle('copyStaff','Prenosi broj radnika','Preuzmi radnike i mehanizaciju sa prethodnog lista.'))}
  ${section('PDF i štampanje','Naslovna strana i boja obrasca',toggle('cover','Naslovna strana celog dnevnika','Samo pri izvozu ili štampi celog dnevnika.')+toggle('monochrome','Crno-bela štampa','Ukloni žutu pozadinu iz tabele radnika.')+'<p class="muted">Za štampanje bez datuma i naziva pregledača isključite Headers and footers u prozoru za štampu.</p>')}
  ${section('Podaci i sinhronizacija','Status čuvanja i rezervne kopije',`<p id="settingsSyncStatus">${window.SmartCloud.isSynced?'Sve izmene sačuvane u bazi.':'Proverite indikator čuvanja.'}</p><p id="settingsLastSync" class="muted">Poslednja potvrđena sinhronizacija: ${esc(window.SmartCloud.lastSync||'—')}</p><div class="actions"><button type="button" data-act="exportData">Preuzmi rezervnu kopiju</button><button type="button" data-go="backup">Arhiva i rezervne kopije</button>${window.SmartCloud.profile?.is_admin?'<button type="button" data-account="legacyImport">Prenesi stare lokalne podatke</button>':''}</div>`)}
- ${section('Pomoć i podrška','Uputstvo i informacije o aplikaciji','<p>Za početak izaberite Novi dnevnik i unesite osnovne podatke. Novi list se automatski numeriše. Pre promene uređaja proverite da li su izmene sačuvane u bazi.</p><p class="muted">Za prijavu problema obratite se administratoru naloga i navedite uređaj, pregledač i opis problema.</p><p>Smart Dnevnik · verzija 1.0 (test)</p>')}
+ ${section('Pomoć i podrška','Tutorijal, uputstva i novosti','<div class="actions"><button type="button" data-go="help">Centar za pomoć</button><button type="button" data-act="startTutorial">Započni tutorijal</button><button type="button" data-act="showNews">Šta je novo?</button></div>')}
+ ${section('Izgled','Prikaz aplikacije',toggle('darkMode','Tamni režim','Menja izgled aplikacije, ne PDF obrasca.'))}
  <button type="button" class="settings-logout" data-account="accountLogout">Odjavi se</button></section>`;
 }
 
@@ -947,7 +978,7 @@ function journalSheet(project,journal,entry) {
 }
 
 function renderBackup() {
-  return renderJournalBrowser(true) + '<details class="panel"><summary>Rezervne kopije i lokalno čuvanje</summary>' + renderBackupTools() + '</details>';
+  return '<div class="actions"><button type="button" data-go="trash">Korpa ('+state.trash.length+')</button></div>'+renderJournalBrowser(true) + '<details class="panel"><summary>Rezervne kopije i lokalno čuvanje</summary>' + renderBackupTools() + '</details>';
 }
 function renderBackupTools() {
   return `<section class="panel"><div class="page-heading"><div><p class="eyebrow">Sigurnost podataka</p><h1>Arhiva i rezervne kopije</h1><p class="muted">Kopija čuva firme, investitore, gradilišta, dnevnike i njihove listove.</p></div></div><div class="backup-grid"><div class="notice"><h2>Rezervna kopija</h2><p class="muted">Izvezite kopiju pre promene telefona ili brisanja podataka pregledača.</p><div class="actions"><button type="button" class="primary" data-act="exportData">Izvezi JSON</button><button type="button" data-act="chooseImport">Uvezi JSON</button><input id="importFile" type="file" accept=".json,application/json" hidden></div></div><div class="notice"><h2>Dodavanje na iPhone</h2><ol class="steps"><li>Otvorite aplikaciju u Safari-ju.</li><li>Pritisnite Deljenje.</li><li>Izaberite „Dodaj na početni ekran“.</li></ol><button type="button" data-act="requestStorage">Zaštiti lokalno čuvanje</button></div><div class="local-notice full"><span class="storage-dot" aria-hidden="true"></span><div><strong>Čuvanje u bazi</strong><p>Sačuvani podaci dostupni su na drugim uređajima nakon prijave. Nesinhronizovane izmene ostaju na ovom uređaju.</p></div></div><div class="notice full"><h2>Brisanje evidencije</h2><button type="button" class="danger" data-act="clearAll">Obriši evidenciju naloga</button></div></div></section>`;
@@ -1139,6 +1170,10 @@ document.addEventListener('click', event => {
   const project = activeProject();
   const journal = activeJournal();
 
+  if(action==='startTutorial'){showTutorial();return;}
+  if(action==='showNews'){showNews();return;}
+  if(action==='restoreTrash'){restoreTrash(id);return;}
+  if(action==='favoriteDiary'){const found=locateJournal(id);if(found){found.journal.favorite=!found.journal.favorite;persist('');render();}return;}
   if (action === 'quickNewJournal' || action === 'addJournal') {
     go('journals');
     journalDraft = {projectId: action === 'addJournal' ? button.dataset.project : '', journal:{start:nextBusinessDate(today()),first:1,status:'active',trade:TRADE_OPTIONS[0]}};
@@ -1281,7 +1316,8 @@ document.addEventListener('click', event => {
     window.setTimeout(() => $('journalForm')?.scrollIntoView({behavior: 'smooth'}), 40);
   } else if (action === 'deleteJournal') {
     const found = locateJournal(id);
-    if (found && window.confirm(`Obrisati dnevnik „${found.journal.title}“ i svih ${found.journal.entries.length} strana?`)) {
+    if (found && window.confirm(`Premestiti dnevnik „${found.journal.title}“ i sve listove u korpu?`)) {
+      state.trash.push({id:uid(),kind:'journal',projectId:found.project.id,item:found.journal,label:found.project.name,deletedAt:new Date().toISOString()});
       found.project.journals = found.project.journals.filter(item => item.id !== id);
       if (state.activeJournalId === id) {
         const next = state.projects.flatMap(item => item.journals.map(journalItem => ({project: item, journal: journalItem})))[0];
@@ -1329,7 +1365,8 @@ document.addEventListener('click', event => {
     }
   } else if (action === 'deleteEntry' && journal) {
     const entry = journal.entries.find(item => item.id === id);
-    if (entry && window.confirm(`Obrisati stranu ${entry.number}? Broj se neće ponovo koristiti.`)) {
+    if (entry && window.confirm(`Premestiti list ${entry.number} u korpu? Broj se neće ponovo koristiti.`)) {
+      state.trash.push({id:uid(),kind:'entry',projectId:project.id,journalId:journal.id,item:entry,label:journal.title,deletedAt:new Date().toISOString()});
       journal.entries = journal.entries.filter(item => item.id !== id);
       persist('Strana dnevnika je obrisana.');
       render();
@@ -1538,7 +1575,7 @@ document.addEventListener('submit', event => {
 
 document.addEventListener('change', async event => {
   const target = event.target;
-  if(target.matches('input[data-setting]')&&Object.hasOwn(SETTINGS_DEFAULTS,target.dataset.setting)){const key=target.dataset.setting,old=state.settings[key];state.settings[key]=target.checked;if(!persist('Podešavanje je sačuvano lokalno.')){state.settings[key]=old;target.checked=old;setStatus('Podešavanje nije sačuvano.');}return;}
+  if(target.matches('input[data-setting]')&&Object.hasOwn(SETTINGS_DEFAULTS,target.dataset.setting)){const key=target.dataset.setting,old=state.settings[key];state.settings[key]=target.checked;document.documentElement.classList.toggle('smart-dark',state.settings.darkMode);if(!persist('Podešavanje je sačuvano lokalno.')){state.settings[key]=old;target.checked=old;setStatus('Podešavanje nije sačuvano.');}return;}
   if (target.id === 'activeCompanySelect') {
     state.activeCompanyId = target.value;
     const firstProject = state.projects.find(project => project.companyId === target.value);
@@ -1593,6 +1630,7 @@ document.addEventListener('input', event => {
     updateUnifiedChoices(target.form, target.name);
     return;
   }
+  if(target.id==='helpSearch'){helpQuery=target.value;$('helpResults').innerHTML=helpArticles(helpQuery.trim().toLocaleLowerCase('sr-Latn'));return;}
   if (target.id === 'diarySearch') {
     const browser = journalBrowsers[tab];
     if (!browser) return;
@@ -1666,6 +1704,7 @@ window.smartEditing = () => tab === 'new' || !!document.querySelector('#view for
 window.smartFlush = () => flushEntryAutosave();
 window.smartRefreshProfile = () => {renderNavigation();if(tab==='dashboard'||tab==='settings')render();};
 render();
+if(!state.settings.tutorialSeen&&!state.projects.length)setTimeout(()=>{if(tab==='dashboard'&&!state.settings.tutorialSeen)showTutorial();},300);
 
 if (false) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
