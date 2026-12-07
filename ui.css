@@ -33,7 +33,7 @@
 @media print{.menu-toggle,.menu-close,.menu-overlay{display:none!important}}
 
 /* Simplified navigation */
-#accountTools #accountAdmin,#accountTools #accountLogout{display:none}
+body:has(#primaryNav [data-account="accountAdmin"]) #accountTools #accountAdmin,body:has(#primaryNav [data-account="accountLogout"]) #accountTools #accountLogout{display:none}
 #primaryNav .nav-new{background:#18181b;color:#fff;margin-bottom:12px}
 #primaryNav .nav-new:hover{background:#27272a;color:#fff}
 .master-data-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
