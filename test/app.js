@@ -330,14 +330,8 @@ function persist(message = 'Sačuvano na ovom uređaju.') {
 }
 
 function setSaveStatus(status) {
-  const element = $('saveStatus');
-  if (!element) return;
-  element.className = `save-status ${status === 'saving' ? 'saving' : status === 'error' ? 'error' : ''}`;
-  element.textContent = status === 'saving'
-    ? 'Čuvanje izmena…'
-    : status === 'error'
-      ? 'Greška pri čuvanju.'
-      : 'Sve izmene sačuvane.';
+ if(status==='saving')window.smartSyncStatus?.('Čuvanje izmena…',false,'saving');
+ else if(status==='error')window.smartSyncStatus?.('Greška pri lokalnom čuvanju. Pokušajte ponovo.',true,'error');
 }
 
 function setStatus(message) {
@@ -993,15 +987,15 @@ function updateShiftHours(inputName) {
 }
 
 function notifySavedEntry(number) {
- const old=document.getElementById('entrySavedToast');old?.remove();
+ document.getElementById('entrySavedToast')?.remove();
  const toast=document.createElement('div');toast.id='entrySavedToast';toast.className='entry-saved-toast no-print';toast.setAttribute('role','status');
- toast.textContent='List br. '+number+' – čuvanje u bazi…';
- document.body.append(toast);
+ const draw=(kind,title,detail)=>{toast.dataset.state=kind;toast.innerHTML='<span class="entry-toast-icon" aria-hidden="true"></span><div><strong></strong><small></small></div><button type="button" aria-label="Zatvori obaveštenje">×</button>';toast.querySelector('.entry-toast-icon').textContent=kind==='saved'?'✓':kind==='pending'?'…':'↻';toast.querySelector('strong').textContent=title;toast.querySelector('small').textContent=detail;toast.querySelector('button').onclick=()=>toast.remove();};
+ draw('saving','List br. '+number,'Čuvanje u bazi…');document.body.append(toast);
  const started=Date.now();
  const check=()=>{
   if(!toast.isConnected)return;
-  if(window.SmartCloud.isSynced){toast.textContent='✓ List br. '+number+' je sačuvan u bazi.';setTimeout(()=>toast.remove(),4000);return;}
-  if(Date.now()-started>12000){toast.textContent='List br. '+number+' – sinhronizacija sa bazom još nije potvrđena.';setTimeout(()=>toast.remove(),5000);return;}
+  if(window.SmartCloud.isSynced){draw('saved','List br. '+number+' je sačuvan','Uspešno sinhronizovan sa bazom.');setTimeout(()=>toast.remove(),3000);return;}
+  if(Date.now()-started>12000){draw('pending','List br. '+number,'Sinhronizacija još nije potvrđena.');setTimeout(()=>toast.remove(),5000);return;}
   setTimeout(check,250);
  };
  check();
@@ -1638,7 +1632,7 @@ window.addEventListener('online', () => setStatus('Veza je ponovo dostupna.'));
 window.addEventListener('offline', () => setStatus('Aplikacija radi bez interneta. Podaci ostaju na uređaju.'));
 
 const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
-$('appMode').textContent = standalone ? 'Instalirana aplikacija' : 'Web aplikacija';
+
 window.smartReceive = (data, preserve = false) => {
   const context = {company:state.activeCompanyId,project:state.activeProjectId,journal:state.activeJournalId};
   const scroll = {x:window.scrollX,y:window.scrollY};

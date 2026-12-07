@@ -13,7 +13,25 @@ document.body.append(gate);
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const key=()=> 'smart-dnevnik-test-workspace:'+session.user.id;
 const storage=()=>localStorage.getItem(SESSION)?localStorage:sessionStorage;
-const status=(text,error=false)=>{if(text==='Sve izmene sačuvane u bazi.')lastSync=new Date().toLocaleString('sr-Latn-RS');const st=document.getElementById('settingsSyncStatus'),ls=document.getElementById('settingsLastSync');if(st)st.textContent=text;if(ls)ls.textContent='Poslednja potvrđena sinhronizacija: '+(lastSync||'—');const e=document.getElementById('saveStatus');if(e){e.textContent=text;e.className='save-status'+(error?' error':'');}};
+const syncIcons={saved:'<path d="M7 18h10a5 5 0 0 0 .5-10A6 6 0 0 0 6 7a5.5 5.5 0 0 0 1 11"/><path d="m9 12 2 2 4-4"/>',saving:'<path d="M20 11a8 8 0 0 0-14-5L3 9m0-5v5h5M4 13a8 8 0 0 0 14 5l3-3m0 5v-5h-5"/>',offline:'<path d="m3 3 18 18M20 16a5 5 0 0 0-3-8A6 6 0 0 0 7 5M5 8a5 5 0 0 0 2 10h9"/>',error:'<path d="M7 18h10a5 5 0 0 0 .5-10A6 6 0 0 0 6 7a5.5 5.5 0 0 0 1 11"/><path d="M12 9v4m0 2h.01"/>'};
+const syncSvg=kind=>'<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+syncIcons[kind]+'</svg>';
+const status=(text,error=false,kind=null)=>{
+ if(text==='Sve izmene sačuvane u bazi.')lastSync=new Date().toLocaleString('sr-Latn-RS');
+ kind=kind||(!navigator.onLine?'offline':error?'error':text==='Sve izmene sačuvane u bazi.'?'saved':'saving');
+ if(blocked)kind='error';
+ if(kind==='saved'&&cache?.dirty)kind='saving';
+ if(kind==='offline')text=blocked?'Sukob izmena — lokalna kopija je sačuvana.':'Nema internet veze. Izmene se čuvaju lokalno.';
+ const st=document.getElementById('settingsSyncStatus'),ls=document.getElementById('settingsLastSync');if(st)st.textContent=text;if(ls)ls.textContent='Poslednja potvrđena sinhronizacija: '+(lastSync||'—');
+ const e=document.getElementById('saveStatus'),button=document.getElementById('syncIndicator'),time=document.getElementById('syncTime'),warning=document.getElementById('syncWarning');
+ if(e)e.textContent=text;
+ if(button){button.dataset.state=kind;button.innerHTML=syncSvg(kind);button.title=text;button.setAttribute('aria-label',text);}
+ if(time)time.textContent='Poslednja potvrđena sinhronizacija: '+(lastSync||'—');
+ if(warning){warning.hidden=kind!=='offline'&&kind!=='error';if(!warning.hidden){warning.innerHTML=syncSvg(kind)+'<div><strong></strong><small></small></div>';warning.querySelector('strong').textContent=kind==='offline'?'Nema internet veze':'Problem sa sinhronizacijom';warning.querySelector('small').textContent=text;}}
+};
+window.smartSyncStatus=status;
+const syncButton=document.getElementById('syncIndicator'),syncDetails=document.getElementById('syncDetails');
+if(syncButton&&syncDetails){syncButton.addEventListener('click',()=>{syncDetails.hidden=!syncDetails.hidden;syncButton.setAttribute('aria-expanded',String(!syncDetails.hidden));});document.addEventListener('click',e=>{if(!e.target.closest('.sync-indicator')){syncDetails.hidden=true;syncButton.setAttribute('aria-expanded','false');}});document.addEventListener('keydown',e=>{if(e.key==='Escape'){syncDetails.hidden=true;syncButton.setAttribute('aria-expanded','false');}});}
+status('Provera veze sa bazom…',false,'saving');
 function remember(s,keep){localStorage.removeItem(SESSION);sessionStorage.removeItem(SESSION);(keep?localStorage:sessionStorage).setItem(SESSION,JSON.stringify(s));session=s;}
 async function request(path,body,method='POST',auth=true){
  if(auth&&session&&session.expires_at*1000<Date.now()+60000){
@@ -102,7 +120,7 @@ async function open(){
  cache=local?.dirty?local:{data:remote.data,revision:remote.revision,dirty:false};
  if(!cache.data)cache.data={projects:[]};
  saveCache();gate.hidden=true;layout.hidden=false;
- if(!started){started=true;const script=document.createElement('script');script.src='./app.js?v=settings-polish-20261207';script.onload=()=>{toolbar();if(local?.dirty&&local.revision!==remote.revision)conflict();else sync();};document.body.append(script);}
+ if(!started){started=true;const script=document.createElement('script');script.src='./app.js?v=sync-indicator-20261207';script.onload=()=>{toolbar();if(local?.dirty&&local.revision!==remote.revision)conflict();else sync();};document.body.append(script);}
  else{window.smartReceive?.(cache.data);toolbar();}
 }
 function toolbar(){
@@ -159,7 +177,8 @@ function passwordDialog(user,save){
  dialog.querySelector('form').onsubmit=async e=>{e.preventDefault();const f=e.target,b=f.querySelector('.primary');if(f.password.value!==f.confirmation.value){f.querySelector('[role="alert"]').textContent='Lozinke se ne poklapaju.';return;}b.disabled=true;try{await save({password:f.password.value,confirmation:f.confirmation.value});dialog.close();}catch(e){f.querySelector('[role="alert"]').textContent=e.message;b.disabled=false;}};
 }
 setInterval(()=>{if(started&&!document.hidden)void sync();},5000);
-window.addEventListener('online',()=>void sync());
+window.addEventListener('online',()=>{if(!blocked)status('Ponovno povezivanje…');void sync();});
+window.addEventListener('offline',()=>status('Nema internet veze.',false,'offline'));
 document.addEventListener('visibilitychange',()=>{if(document.hidden)window.smartFlush?.();else if(started)void sync();});
 window.addEventListener('pagehide',()=>window.smartFlush?.());
 window.addEventListener('beforeunload',e=>{window.smartFlush?.();if(cache?.dirty){e.preventDefault();e.returnValue='';}});
