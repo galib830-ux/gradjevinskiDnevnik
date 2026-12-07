@@ -447,12 +447,14 @@ function go(nextTab) {
 }
 
 function render() {
+  document.getElementById('adminPanel')?.remove();
   renderNavigation();
   renderContextBar();
   const view = $('view');
   const project = activeProject();
   const journal = activeJournal();
   if (tab === 'dashboard') view.innerHTML = renderDashboard();
+  else if (tab === 'master') view.innerHTML = renderMasterData();
   else if (tab === 'companies') view.innerHTML = renderCompanies();
   else if (tab === 'investors') view.innerHTML = renderInvestors();
   else if (tab === 'projects') view.innerHTML = renderProjects();
@@ -481,21 +483,23 @@ function navIcon(key) {
 
 function renderNavigation() {
   const items = [
-    ['dashboard', 'Radna površina'],
-    ['companies', 'Moje firme'],
-    ['investors', 'Investitori'],
-    ['projects', 'Gradilišta'],
-    ['journals', 'Građevinski dnevnici'],
-    ['backup', 'Arhiva'],
-    ['settings', 'Podešavanja']
+    ['dashboard', 'Radna površina'], ['journals', 'Moji dnevnici'],
+    ['backup', 'Arhiva'], ['master', 'Matični podaci'], ['settings', 'Podešavanja']
   ];
-  const activeTab = ['entries', 'new', 'print'].includes(tab) ? 'journals' : tab;
-  $('primaryNav').innerHTML = items.map(([key, label]) => `<button type="button" data-go="${key}" class="${activeTab === key ? 'active' : ''}">${navIcon(key)}<span>${label}</span></button>`).join('');
+  const activeTab = ['entries', 'new', 'print'].includes(tab) ? 'journals' : ['companies','investors','projects'].includes(tab) ? 'master' : tab;
+  $('primaryNav').innerHTML = '<button type="button" data-act="addJournal" class="nav-new"><span aria-hidden="true">●</span><span>Novi dnevnik</span></button>' +
+    items.map(([key, label]) => `<button type="button" data-go="${key}" class="${activeTab === key ? 'active' : ''}">${navIcon(key==='master'?'companies':key)}<span>${label}</span></button>`).join('') +
+    (window.SmartCloud.profile?.is_admin ? '<button type="button" data-account="accountAdmin">'+navIcon('investors')+'<span>Upravljanje korisnicima</span></button>' : '') +
+    '<button type="button" data-account="accountLogout"><span class="nav-icon" aria-hidden="true">↪</span><span>Odjavi se</span></button>';
+}
+function renderMasterData() {
+  return '<section class="panel"><div class="page-heading"><div><h1>Matični podaci</h1><p class="muted">Izvođači, investitori i objekti na jednom mestu.</p></div></div><div class="master-data-grid">' +
+    [['companies','Izvođači','Podaci o vašim firmama.'],['investors','Investitori','Investitori povezani sa izabranom firmom.'],['projects','Objekti','Objekti i gradilišta za vaše dnevnike.']].map(([key,label,description])=>`<button type="button" class="master-card" data-go="${key}">${navIcon(key)}<strong>${label}</strong><span>${description}</span></button>`).join('')+'</div></section>';
 }
 
 function renderContextBar() {
   const bar = $('projectBar');
-  if (['dashboard', 'companies', 'investors', 'projects', 'journals', 'backup', 'settings'].includes(tab)) {
+  if (['dashboard', 'master', 'companies', 'investors', 'projects', 'journals', 'backup', 'settings'].includes(tab)) {
     bar.innerHTML = '';
     return;
   }
@@ -849,6 +853,10 @@ function rangeValues() {
 document.addEventListener('click', event => {
   const button = event.target.closest('button');
   if (!button) return;
+  if (button.dataset.account) {
+    document.getElementById(button.dataset.account)?.click();
+    return;
+  }
   if (button.dataset.go) {
     go(button.dataset.go);
     return;
