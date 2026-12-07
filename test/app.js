@@ -533,31 +533,29 @@ function journalActivity(journal) {
   return [journal.lastUsedAt, journal.updatedAt, journal.start].filter(Boolean).sort().at(-1) || '';
 }
 
-function renderDashboard() {
-  // state is supplied by the signed-in user's SmartCloud workspace.
-  const projects = state.projects;
-  const journals = allJournals();
-  const query = dashboardSearch.trim().toLocaleLowerCase('sr-Latn');
-  const recent = [...journals]
-    .filter(({project, journal}) => !query || [journal.title, journal.trade, journal.contract, project.name, project.investor, projectCompany(project)?.name].join(' ').toLocaleLowerCase('sr-Latn').includes(query))
-    .sort((a, b) => journalActivity(b.journal).localeCompare(journalActivity(a.journal)))
-    .slice(0, query ? journals.length : 6);
-  const activeCount = journals.filter(({journal}) => journal.status !== 'finished').length;
-  const archivedCount = journals.length - activeCount;
-  const pages = journals.reduce((sum, {journal}) => sum + journal.entries.length, 0);
-  const stats = [
-    ['Aktivni dnevnici', activeCount, 'journals'],
-    ['Broj objekata', projects.length, 'projects'],
-    ['Ukupan broj popunjenih listova', pages, 'journals'],
-    ['Arhivirani dnevnici', archivedCount, 'backup']
-  ];
-  return `<div class="smart-dashboard"><div class="page-heading"><div><p class="eyebrow">Pregled vašeg naloga</p><h1>${window.SmartCloud.fullName ? `Zdravo, ${esc(window.SmartCloud.fullName)}!` : 'Radna površina'}</h1><p class="muted">Svi vaši izvođači, objekti i dnevnici na jednom mestu.</p></div><button type="button" class="primary" data-act="quickNewJournal">Novi dnevnik</button></div>
-    <section class="stats-grid" aria-label="Statistika naloga">${stats.map(([label,value,icon]) => `<article class="stat-card"><div class="stat-label"><small>${label}</small>${navIcon(icon)}</div><strong>${value}</strong></article>`).join('')}</section>
-    ${!query&&journals.some(x=>x.journal.favorite)?`<section class="panel"><h2>Omiljeni dnevnici</h2><div class="favorites-grid">${journals.filter(x=>x.journal.favorite).map(({project,journal})=>`<article class="trash-row"><div><strong>${esc(journal.title)}</strong><small>${esc(project.name)}</small></div>${favoriteButton(journal)}<button data-act="openJournal" data-id="${esc(journal.id)}" type="button">Otvori</button></article>`).join('')}</div></section>`:''}
-    <section class="panel recent-diaries"><div class="page-heading"><div><h2>${query?'Rezultati pretrage':'Poslednje korišćeni dnevnici'}</h2><p class="muted">Otvorite dnevnik i pregledajte sačuvane listove.</p></div><button type="button" data-go="journals">Svi dnevnici</button></div>
-    <div class="dashboard-toolbar"><label><span>Pretraga dnevnika</span><input id="dashboardSearch" type="search" value="${esc(dashboardSearch)}" placeholder="Naziv, izvođač, objekat ili ugovor"></label><label><span>Aktivna firma za novi dnevnik</span><select id="activeCompanySelect">${state.companies.map(item => `<option value="${esc(item.id)}"${item.id === state.activeCompanyId ? ' selected' : ''}>${esc(item.name)}</option>`).join('')}</select></label></div>
-    ${recent.length ? `<div class="recent-list">${recent.map(({project,journal})=>`<article class="recent-row"><div class="recent-icon">${navIcon('journals')}</div><div class="recent-info"><h3>${esc(journal.title)}</h3><p>${esc(projectCompany(project)?.name || '—')} · ${esc(project.name)}</p><small>${esc(journal.trade || '—')} · ${journal.entries.length} listova</small></div>${favoriteButton(journal)}<div class="recent-meta"><span class="status-badge ${journal.status === 'finished' ? 'finished' : ''}">${journal.status === 'finished' ? 'Arhiviran' : 'Aktivan'}</span><small>${formatDate(journalActivity(journal).slice(0,10))}</small></div><button type="button" class="${journal.status === 'finished' ? '' : 'primary'}" data-act="${journal.status === 'finished' ? 'openJournal' : 'continueDiary'}" data-id="${esc(journal.id)}">Pregledaj listove</button></article>`).join('')}</div>` : `<div class="empty"><h3>${query ? 'Nema rezultata pretrage' : 'Vaš prvi dnevnik počinje ovde'}</h3><p>${query ? 'Pokušajte drugi naziv, objekat ili ugovor.' : 'Kreirajte dnevnik i počnite da vodite evidenciju radova.'}</p>${query ? '' : '<button type="button" class="primary" data-act="quickNewJournal">Novi dnevnik</button>'}</div>`}
-    </section></div>`;
+function dashboardRow({project,journal}){
+ const archived=journal.status==='finished',id=esc(journal.id);
+ const name=projectCompany(project)?.name||'—';
+ return `<article class="dash-diary-row">
+ <button type="button" class="dash-diary-open" data-act="openJournal" data-id="${id}"><span class="dash-book">${navIcon('journals')}</span><span class="dash-diary-name"><strong>${esc(journal.title)}</strong><small>${esc(journal.trade||'—')}</small><small>${esc(name)} · ${esc(project.name)}${archived?' · Arhiviran':''}</small></span><span class="dash-mobile-chevron" aria-hidden="true">›</span></button>
+ <span class="dash-list-count">${journal.entries.length}<small> listova</small></span><span class="dash-modified">${formatDate((journal.updatedAt||journal.start||'').slice(0,10))}</span>
+ <div class="dash-row-actions">${favoriteButton(journal)}<details class="entry-menu dash-diary-menu"><summary aria-label="Opcije dnevnika">${pageIcon('more')}</summary><div class="entry-menu-items"><button type="button" data-act="openJournal" data-id="${id}">${pageIcon('eye')} Pregledaj listove</button><button type="button" data-act="diaryPrint" data-id="${id}" ${journal.entries.length?'':'disabled'}>${pageIcon('print')} Štampa</button><button type="button" data-act="diaryPdf" data-id="${id}" ${journal.entries.length?'':'disabled'}>${pageIcon('download')} PDF</button><button type="button" data-act="editJournal" data-id="${id}">${pageIcon('edit')} Podaci dnevnika</button><button type="button" data-act="archiveDiary" data-id="${id}">${archived?'Vrati iz arhive':'Arhiviraj'}</button></div></details></div></article>`;
+}
+function renderDashboard(){
+ const journals=allJournals(),active=journals.filter(x=>x.journal.status!=='finished'),query=dashboardSearch.trim().toLocaleLowerCase('sr-Latn');
+ const ranked=[...active].sort((a,b)=>journalActivity(b.journal).localeCompare(journalActivity(a.journal)));
+ const found=query?[...journals].filter(({project,journal})=>[journal.title,journal.trade,journal.contract,project.name,project.investor,projectCompany(project)?.name].join(' ').toLocaleLowerCase('sr-Latn').includes(query)).sort((a,b)=>journalActivity(b.journal).localeCompare(journalActivity(a.journal))):ranked.slice(1,5);
+ const featured=!query?ranked[0]:null;
+ const favorites=active.filter(x=>x.journal.favorite);
+ const stats=[['Aktivni dnevnici',active.length,'journals'],['Broj objekata',state.projects.length,'projects'],['Popunjeni listovi',journals.reduce((n,x)=>n+x.journal.entries.length,0),'journals'],['Arhivirani',journals.length-active.length,'backup']];
+ return `<div class="smart-dashboard dash-refresh"><div class="page-heading"><div><p class="eyebrow">Pregled vašeg naloga</p><h1>${window.SmartCloud.fullName?`Zdravo, ${esc(window.SmartCloud.fullName)}!`:'Radna površina'}</h1><p class="muted">Svi vaši dnevnici na jednom mestu.</p></div><button type="button" class="primary" data-act="quickNewJournal">+ Novi dnevnik</button></div>
+ <section class="stats-grid" aria-label="Statistika naloga">${stats.map(([label,value,icon])=>`<article class="stat-card"><div class="stat-label"><small>${label}</small>${navIcon(icon)}</div><strong>${value}</strong></article>`).join('')}</section>
+ ${featured?`<section class="panel dash-feature"><div class="dash-feature-top"><span class="eyebrow">Nastavi gde si stao</span>${favoriteButton(featured.journal)}</div><div class="dash-feature-body"><span class="dash-feature-icon">${navIcon('journals')}</span><div class="dash-feature-info"><h2>${esc(featured.journal.title)}</h2><p>${esc(featured.journal.trade||'—')}</p><small>${esc(projectCompany(featured.project)?.name||'—')} · ${esc(featured.project.name)}</small></div><div class="dash-feature-meta"><strong>${featured.journal.entries.length} listova</strong><small>Poslednja izmena: ${formatDate((featured.journal.updatedAt||featured.journal.start||'').slice(0,10))}</small></div><button type="button" class="primary" data-act="continueDiary" data-id="${esc(featured.journal.id)}">Nastavi dnevnik <span aria-hidden="true">→</span></button></div></section>`:''}
+ <section class="panel dash-search-panel"><div class="dashboard-toolbar"><label><span>Pretraga dnevnika</span><input id="dashboardSearch" type="search" value="${esc(dashboardSearch)}" placeholder="Naziv, izvođač, objekat ili ugovor"></label><label><span>Aktivna firma za novi dnevnik</span><select id="activeCompanySelect">${state.companies.map(item=>`<option value="${esc(item.id)}"${item.id===state.activeCompanyId?' selected':''}>${esc(item.name)}</option>`).join('')}</select></label></div></section>
+ <section class="panel dash-recent"><div class="page-heading"><div><h2>${query?'Rezultati pretrage':'Poslednje korišćeni dnevnici'}</h2><p class="muted">${query?'Pretraga obuhvata i arhivirane dnevnike.':'Brz pristup aktivnim dnevnicima.'}</p></div><button type="button" data-go="journals">Svi dnevnici <span aria-hidden="true">›</span></button></div>
+ ${found.length?`<div class="dash-table-head"><span>Dnevnik / Objekat</span><span>Listovi</span><span>Poslednja izmena</span><span></span></div><div class="dash-diary-list">${found.map(dashboardRow).join('')}</div><div class="dash-list-footer muted">Prikazano: ${found.length} dnevnika</div>`:`<div class="empty">${query?'Nema rezultata pretrage.':featured?'Nema drugih nedavno korišćenih dnevnika.':'Kreirajte svoj prvi dnevnik.'}</div>`}</section>
+ ${!query&&favorites.length?`<section class="panel dash-favorites"><div class="page-heading"><h2>Omiljeni dnevnici</h2></div><div class="dash-diary-list">${favorites.map(dashboardRow).join('')}</div></section>`:''}
+ </div>`;
 }
 
 function renderCompanies() {
@@ -1680,7 +1678,7 @@ document.addEventListener('input', event => {
     $('view').innerHTML = renderDashboard();
     const next = $('dashboardSearch');
     next.focus();
-    next.setSelectionRange(position, position);
+    if(position!==null)try{next.setSelectionRange(position, position);}catch{}
   } else if (target.id === 'entrySearch') {
     searchQuery = target.value;
     const position = target.selectionStart;
