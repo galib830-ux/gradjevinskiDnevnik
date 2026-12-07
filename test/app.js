@@ -128,7 +128,7 @@ function normalizeJournal(journal, index = 0) {
     id: String(journal.id || uid()),
     title: String(journal.title || journal.trade || `Građevinski dnevnik ${index + 1}`),
     trade: String(journal.trade || 'Vodovod i kanalizacija'),
-    contractor: String(journal.contractor || 'KST'),
+    contractor: String(journal.contractor || ''),
     start: /^\d{4}-\d{2}-\d{2}$/.test(journal.start || '') ? journal.start : today(),
     status: journal.status === 'finished' ? 'finished' : 'active',
     first,
@@ -224,7 +224,7 @@ function migrateLegacy(data) {
       trade: oldSite.trade,
       contract: oldSite.contract || '',
       offer: '',
-      contractor: oldSite.subcontractor || oldSite.contractor || 'KST',
+      contractor: oldSite.subcontractor || oldSite.contractor || '',
       responsible: oldSite.responsible || '',
       supervision: oldSite.supervision || '',
       designer: oldSite.designer || '',
@@ -248,12 +248,12 @@ function migrateLegacy(data) {
 
 function normalizeState(data) {
   const source = Array.isArray(data?.projects) ? data : migrateLegacy(data || {});
-  const companies = Array.isArray(source.companies) && source.companies.length
+  const companies = Array.isArray(source.companies)
     ? source.companies.map(normalizeCompany)
-    : [normalizeCompany({name: 'KST'})];
+    : (source.projects.length ? [normalizeCompany({name: source.projects.flatMap(p=>p.journals||[]).find(j=>j.contractor)?.contractor || 'Izvođač'})] : []);
   let activeCompanyId = companies.some(company => company.id === source.activeCompanyId)
     ? source.activeCompanyId
-    : companies[0].id;
+    : (companies[0]?.id || null);
   const investors = Array.isArray(source.investors) ? source.investors.map(normalizeInvestor) : [];
   const projects = (source.projects || []).map((rawProject, index) => {
     const companyId = companies.some(company => company.id === rawProject.companyId) ? rawProject.companyId : activeCompanyId;
@@ -551,7 +551,7 @@ function renderDashboard(){
  return `<div class="smart-dashboard dash-refresh"><div class="page-heading"><div><p class="eyebrow">Pregled vašeg naloga</p><h1>${window.SmartCloud.fullName?`Zdravo, ${esc(window.SmartCloud.fullName)}!`:'Radna površina'}</h1><p class="muted">Svi vaši dnevnici na jednom mestu.</p></div><button type="button" class="primary" data-act="quickNewJournal">+ Novi dnevnik</button></div>
  <section class="stats-grid" aria-label="Statistika naloga">${stats.map(([label,value,icon])=>`<article class="stat-card"><div class="stat-label"><small>${label}</small>${navIcon(icon)}</div><strong>${value}</strong></article>`).join('')}</section>
  ${featured?`<section class="panel dash-feature"><div class="dash-feature-top"><span class="eyebrow">Nastavi gde si stao</span>${favoriteButton(featured.journal)}</div><div class="dash-feature-body"><span class="dash-feature-icon">${navIcon('journals')}</span><div class="dash-feature-info"><h2>${esc(featured.journal.title)}</h2><p>${esc(featured.journal.trade||'—')}</p><small>${esc(projectCompany(featured.project)?.name||'—')} · ${esc(featured.project.name)}</small></div><div class="dash-feature-meta"><strong>${featured.journal.entries.length} listova</strong><small>Poslednja izmena: ${formatDate((featured.journal.updatedAt||featured.journal.start||'').slice(0,10))}</small></div><button type="button" class="primary" data-act="continueDiary" data-id="${esc(featured.journal.id)}">Nastavi dnevnik <span aria-hidden="true">→</span></button></div></section>`:''}
- <section class="panel dash-search-panel"><div class="dashboard-toolbar"><label><span>Pretraga dnevnika</span><input id="dashboardSearch" type="search" value="${esc(dashboardSearch)}" placeholder="Naziv, izvođač, objekat ili ugovor"></label><label><span>Aktivna firma za novi dnevnik</span><select id="activeCompanySelect">${state.companies.map(item=>`<option value="${esc(item.id)}"${item.id===state.activeCompanyId?' selected':''}>${esc(item.name)}</option>`).join('')}</select></label></div></section>
+ <section class="panel dash-search-panel"><div class="dashboard-toolbar"><label><span>Pretraga dnevnika</span><input id="dashboardSearch" type="search" value="${esc(dashboardSearch)}" placeholder="Naziv, izvođač, objekat ili ugovor"></label><label><span>Aktivna firma za novi dnevnik</span><select id="activeCompanySelect"${state.companies.length?'':' disabled'}>${state.companies.length?'':'<option value="">Nema unetih firmi</option>'}${state.companies.map(item=>`<option value="${esc(item.id)}"${item.id===state.activeCompanyId?' selected':''}>${esc(item.name)}</option>`).join('')}</select></label></div></section>
  <section class="panel dash-recent"><div class="page-heading"><div><h2>${query?'Rezultati pretrage':'Poslednje korišćeni dnevnici'}</h2><p class="muted">${query?'Pretraga obuhvata i arhivirane dnevnike.':'Brz pristup aktivnim dnevnicima.'}</p></div><button type="button" data-go="journals">Svi dnevnici <span aria-hidden="true">›</span></button></div>
  ${found.length?`<div class="dash-table-head"><span>Dnevnik / Objekat</span><span>Listovi</span><span>Poslednja izmena</span><span></span></div><div class="dash-diary-list">${found.map(dashboardRow).join('')}</div><div class="dash-list-footer muted">Prikazano: ${found.length} dnevnika</div>`:`<div class="empty">${query?'Nema rezultata pretrage.':featured?'Nema drugih nedavno korišćenih dnevnika.':'Kreirajte svoj prvi dnevnik.'}</div>`}</section>
  ${!query&&favorites.length?`<section class="panel dash-favorites"><div class="page-heading"><h2>Omiljeni dnevnici</h2></div><div class="dash-diary-list">${favorites.map(dashboardRow).join('')}</div></section>`:''}
@@ -649,9 +649,16 @@ function helpArticles(q){return HELP_TOPICS.filter(x=>x.join(' ').toLocaleLowerC
 function showTutorial(){
  if(document.getElementById('smartTutorial'))return;
  const dialog=document.createElement('dialog');dialog.id='smartTutorial';dialog.className='smart-guide no-print';let index=0;
- const steps=HELP_TOPICS.slice(0,6);
- const draw=()=>{const [title,body]=steps[index];dialog.innerHTML=`<div class="guide-top"><small>Korak ${index+1} od 6</small><button type="button" data-guide="close" aria-label="Zatvori">×</button></div><h2>${esc(title)}</h2><div class="guide-illustration">${navIcon(['journals','projects','journals','backup','backup','settings'][index])}</div><p>${esc(body)}</p><div class="guide-progress">${steps.map((_,i)=>'<span class="'+(i<=index?'done':'')+'"></span>').join('')}</div><div class="actions"><button type="button" data-guide="back" ${index===0?'disabled':''}>Nazad</button><button type="button" data-guide="close">Preskoči</button><button class="primary" type="button" data-guide="next">${index===5?'Završi':'Dalje'}</button></div>`;};
- dialog.addEventListener('click',e=>{const action=e.target.closest('[data-guide]')?.dataset.guide;if(action==='back'){index=Math.max(0,index-1);draw();}if(action==='next'){if(index===5)dialog.close();else{index++;draw();}}if(action==='close')dialog.close();});
+ const steps=[
+ ['Dobro došli u Smart Dnevnik','Vaš nalog je spreman. Nema potrebe da unapred unosite firme, investitore ili objekte.','dashboard','Radna površina','Novi dnevnik','Kreirajte prvi dnevnik iz jednog obrasca.'],
+ ['Kreirajte prvi dnevnik','Unesite naziv svoje firme, investitora i objekta. Aplikacija ih automatski pamti za sledeći dnevnik.','journals','Novi dnevnik','Sačuvaj dnevnik','Izvođač · Investitor · Objekat'],
+ ['Popunite list','U dnevniku izaberite Novi list. Unesite radno vreme, radnike i opis radova. Možete koristiti i diktiranje.','journals','List dnevnika','Novi list','Datum · Radnici · Opis rada'],
+ ['Sačuvajte i sinhronizujte','Izmene se čuvaju automatski. Ikonica oblaka pokazuje da li su podaci stigli u bazu.','backup','Sinhronizacija','Sačuvano','Pre promene uređaja proverite stanje oblaka.'],
+ ['Pregledajte i štampajte','Otvorite list ili ceo dnevnik. Izaberite PDF ili štampu, a završene dnevnike možete arhivirati.','journals','Pregled dnevnika','PDF / Štampa','Ceo dnevnik ili odabrani listovi'],
+ ['Spremni ste za rad','Centar za pomoć i ovaj tutorijal uvek su dostupni u Podešavanjima.','settings','Podešavanja','Centar za pomoć','Uputstva i prijava problema']
+ ];
+ const draw=()=>{const [title,body,icon,label,button,note]=steps[index];dialog.innerHTML=`<div class="guide-top"><small>UPOZNAVANJE · ${index+1}/${steps.length}</small><button type="button" data-guide="close" aria-label="Zatvori">×</button></div><div class="guide-progress" aria-hidden="true">${steps.map((_,i)=>'<span class="'+(i<=index?'done':'')+'"></span>').join('')}</div><div class="guide-body"><h2>${esc(title)}</h2><p>${esc(body)}</p><div class="guide-demo" aria-label="Ilustracija funkcije"><div class="guide-demo-head">${navIcon(icon)}<strong>${esc(label)}</strong></div><small>${esc(note)}</small><span class="guide-demo-button">${esc(button)} →</span></div></div><div class="guide-actions"><button type="button" data-guide="back" ${index===0?'disabled':''}>Nazad</button><button type="button" data-guide="close">Preskoči</button><button class="primary" type="button" data-guide="next">${index===steps.length-1?'Završi':'Dalje'}</button></div>`;};
+ dialog.addEventListener('click',e=>{const action=e.target.closest('[data-guide]')?.dataset.guide;if(action==='back'){index=Math.max(0,index-1);draw();}if(action==='next'){if(index===steps.length-1)dialog.close();else{index++;draw();}}if(action==='close')dialog.close();});
  dialog.addEventListener('close',()=>{dialog.remove();if(!state.settings.tutorialSeen){state.settings.tutorialSeen=true;persist('');}},{once:true});document.body.append(dialog);draw();dialog.showModal();
 }
 function showNews(){const d=document.createElement('dialog');d.className='smart-guide no-print';d.innerHTML='<h2>Šta je novo u Smart Dnevniku?</h2><p>Centar za pomoć i tutorijal, omiljeni dnevnici, korpa, lična podešavanja, naslovna strana i indikator sinhronizacije.</p><button type="button" class="primary">U redu</button>';d.querySelector('button').onclick=()=>d.close();d.onclose=()=>d.remove();document.body.append(d);d.showModal();}
@@ -772,7 +779,7 @@ function renderJournalDetails(draft) {
   return `<form id="journalForm" class="panel form-panel" data-project="${draft.projectId}" novalidate><div class="page-heading"><div><p class="eyebrow">${journal.id ? 'Izmena dnevnika' : 'Novi građevinski dnevnik'}</p><h2>Posebni podaci dnevnika</h2><p class="muted">Ovi podaci mogu biti drugačiji za svaki dnevnik na istom gradilištu.</p></div></div><div class="grid">
     <label><span>Naziv dnevnika <b class="required">*</b></span><input name="title" required value="${esc(journal.title || '')}" placeholder="npr. Dnevnik sprinkler instalacija"></label>
     <label><span>Vrsta radova</span><select name="trade">${TRADE_OPTIONS.map(option => `<option value="${esc(option)}"${option === journal.trade ? ' selected' : ''}>${esc(option)}</option>`).join('')}</select></label>
-    <label><span>Izvođač radova</span><input name="contractor" value="${esc(journal.contractor || 'KST')}"></label>${journal.id?`<label><span>Investitor</span><input name="investorName" value="${esc(journal.investorName??investor?.name??owner?.investor??'')}"></label><label><span>Adresa investitora</span><input name="investorAddress" value="${esc(journal.investorAddress??investor?.address??'')}"></label><label><span>Mesto investitora</span><input name="investorCity" value="${esc(journal.investorCity??investor?.city??'')}"></label>`:""}
+    <label><span>Izvođač radova</span><input name="contractor" value="${esc(journal.contractor || '')}"></label>${journal.id?`<label><span>Investitor</span><input name="investorName" value="${esc(journal.investorName??investor?.name??owner?.investor??'')}"></label><label><span>Adresa investitora</span><input name="investorAddress" value="${esc(journal.investorAddress??investor?.address??'')}"></label><label><span>Mesto investitora</span><input name="investorCity" value="${esc(journal.investorCity??investor?.city??'')}"></label>`:""}
     <label><span>Vodi dnevnik (ime i prezime)</span><input name="keeper" value="${esc(journal.keeper || '')}"></label>
     <label><span>Odgovorni izvođač radova</span><input name="responsible" value="${esc(journal.responsible || '')}"></label>
     <label><span>Stručni nadzor</span><input name="supervision" value="${esc(journal.supervision || '')}"></label>
@@ -1267,7 +1274,6 @@ document.addEventListener('click', event => {
   } else if (action === 'deleteCompany') {
     const hasData = state.investors.some(item => item.companyId === id) || state.projects.some(item => item.companyId === id);
     if (hasData) setStatus('Firmu nije moguće obrisati dok ima investitore ili gradilišta.');
-    else if (state.companies.length === 1) setStatus('Mora postojati najmanje jedna firma.');
     else if (window.confirm('Obrisati ovu firmu?')) {
       state.companies = state.companies.filter(company => company.id !== id);
       if (state.activeCompanyId === id) state.activeCompanyId = state.companies[0]?.id || null;
@@ -1275,6 +1281,7 @@ document.addEventListener('click', event => {
       render();
     }
   } else if (action === 'addInvestor') {
+    if(!state.companies.length){go('companies');companyDraft={};render();setStatus('Prvo unesite svoju firmu ili kreirajte Novi dnevnik.');return;}
     investorDraft = {companyId: state.activeCompanyId};
     render();
     window.setTimeout(() => $('investorForm')?.scrollIntoView({behavior: 'smooth'}), 40);
@@ -1300,11 +1307,12 @@ document.addEventListener('click', event => {
       window.setTimeout(() => $('projectForm')?.scrollIntoView({behavior: 'smooth'}), 40);
     } else {
       tab = 'journals';
-      journalDraft = {projectId: targetProject.id, journal: {start: nextBusinessDate(today()), first: 1, contractor: projectCompany(targetProject)?.name || 'KST', trade: TRADE_OPTIONS[0], status: 'active'}};
+      journalDraft = {projectId: targetProject.id, journal: {start: nextBusinessDate(today()), first: 1, contractor: projectCompany(targetProject)?.name || '', trade: TRADE_OPTIONS[0], status: 'active'}};
       render();
       window.setTimeout(() => $('journalForm')?.scrollIntoView({behavior: 'smooth'}), 40);
     }
   } else if (action === 'addProject') {
+    if(!state.companies.length){go('companies');companyDraft={};render();setStatus('Prvo unesite svoju firmu ili kreirajte Novi dnevnik.');return;}
     showSamplePdf = false;
     tab = 'projects';
     projectDraft = {companyId: state.activeCompanyId, status: 'active'};
@@ -1332,7 +1340,7 @@ document.addEventListener('click', event => {
     const ownerProject = state.projects.find(item => item.id === button.dataset.project);
     tab = 'journals';
     projectDraft = null;
-    journalDraft = {projectId: button.dataset.project, journal: {start: nextBusinessDate(today()), first: 1, contractor: projectCompany(ownerProject)?.name || 'KST', trade: TRADE_OPTIONS[0], status: 'active'}};
+    journalDraft = {projectId: button.dataset.project, journal: {start: nextBusinessDate(today()), first: 1, contractor: projectCompany(ownerProject)?.name || '', trade: TRADE_OPTIONS[0], status: 'active'}};
     render();
     window.setTimeout(() => $('journalForm')?.scrollIntoView({behavior: 'smooth'}), 40);
   } else if (action === 'editJournal') {
@@ -1549,6 +1557,7 @@ document.addEventListener('submit', event => {
 
   if (form.id === 'investorForm') {
     const values = formObject(form);
+    if(!state.companies.some(c=>c.id===values.companyId)){setStatus('Izaberite postojeću firmu.');return;}
     if (investorDraft?.id) {
       Object.assign(state.investors.find(investor => investor.id === investorDraft.id), values);
       state.projects.filter(project => project.investorId === investorDraft.id).forEach(project => { project.investor = values.name; });
@@ -1561,6 +1570,7 @@ document.addEventListener('submit', event => {
 
   if (form.id === 'projectForm') {
     const values = formObject(form);
+    if(!state.companies.some(c=>c.id===values.companyId)){setStatus('Izaberite postojeću firmu.');return;}
     values.investor = state.investors.find(investor => investor.id === values.investorId)?.name || '';
     if (projectDraft?.id) {
       Object.assign(state.projects.find(item => item.id === projectDraft.id), values);
@@ -1577,7 +1587,7 @@ document.addEventListener('submit', event => {
       persist('Gradilište je sačuvano. Sada dodajte prvi dnevnik.');
       projectDraft = null;
       tab = 'journals';
-      journalDraft = {projectId: created.id, journal: {start: nextBusinessDate(today()), first: 1, contractor: projectCompany(created)?.name || 'KST', trade: TRADE_OPTIONS[0], status: 'active'}};
+      journalDraft = {projectId: created.id, journal: {start: nextBusinessDate(today()), first: 1, contractor: projectCompany(created)?.name || '', trade: TRADE_OPTIONS[0], status: 'active'}};
       render();
       window.setTimeout(() => $('journalForm')?.scrollIntoView({behavior: 'smooth'}), 40);
     }
