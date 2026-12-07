@@ -18,7 +18,7 @@
  const sidebar=document.querySelector('.sidebar'),header=document.querySelector('.app-header');
  if(!sidebar||!header)return;
  sidebar.id='mobileSidebar';
- const toggle=document.createElement('button');toggle.type='button';toggle.className='menu-toggle';toggle.textContent='☰';toggle.setAttribute('aria-label','Otvori meni');toggle.setAttribute('aria-controls',sidebar.id);toggle.setAttribute('aria-expanded','false');header.prepend(toggle);
+ const toggle=document.createElement('button');toggle.type='button';toggle.className='menu-toggle';toggle.innerHTML='<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';toggle.setAttribute('aria-label','Otvori meni');toggle.setAttribute('aria-controls',sidebar.id);toggle.setAttribute('aria-expanded','false');header.prepend(toggle);
  const overlay=document.createElement('button');overlay.type='button';overlay.className='menu-overlay no-print';overlay.setAttribute('aria-label','Zatvori meni');overlay.hidden=true;document.body.append(overlay);
  const close=document.createElement('button');close.type='button';close.className='menu-close';close.textContent='×';close.setAttribute('aria-label','Zatvori meni');sidebar.prepend(close);
  const mobile=matchMedia('(max-width: 820px), (orientation: landscape) and (max-height: 600px) and (pointer: coarse)');

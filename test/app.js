@@ -448,8 +448,9 @@ function go(nextTab) {
   window.scrollTo({top: 0, behavior: 'smooth'});
 }
 
+function applyAppearance(){document.documentElement.classList.toggle('smart-dark',state.settings.darkMode);document.querySelector('meta[name="theme-color"]')?.setAttribute('content',state.settings.darkMode?'#18181b':'#ffffff');}
 function render() {
-  document.documentElement.classList.toggle('smart-dark',state.settings.darkMode);
+  applyAppearance();
   sheetZoomCleanup?.();sheetZoomCleanup=null;
   document.getElementById('adminPanel')?.remove();
   renderNavigation();
@@ -1575,7 +1576,7 @@ document.addEventListener('submit', event => {
 
 document.addEventListener('change', async event => {
   const target = event.target;
-  if(target.matches('input[data-setting]')&&Object.hasOwn(SETTINGS_DEFAULTS,target.dataset.setting)){const key=target.dataset.setting,old=state.settings[key];state.settings[key]=target.checked;document.documentElement.classList.toggle('smart-dark',state.settings.darkMode);if(!persist('Podešavanje je sačuvano lokalno.')){state.settings[key]=old;target.checked=old;setStatus('Podešavanje nije sačuvano.');}return;}
+  if(target.matches('input[data-setting]')&&Object.hasOwn(SETTINGS_DEFAULTS,target.dataset.setting)){const key=target.dataset.setting,old=state.settings[key];state.settings[key]=target.checked;applyAppearance();if(!persist('Podešavanje je sačuvano lokalno.')){state.settings[key]=old;target.checked=old;applyAppearance();setStatus('Podešavanje nije sačuvano.');}return;}
   if (target.id === 'activeCompanySelect') {
     state.activeCompanyId = target.value;
     const firstProject = state.projects.find(project => project.companyId === target.value);
