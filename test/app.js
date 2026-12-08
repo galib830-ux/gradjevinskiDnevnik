@@ -713,11 +713,15 @@ function renderProjects() {
   const projects = state.projects.filter(project => !company || project.companyId === company.id);
   const cards = projects.map(project => `<article class="project-block">
     <header class="project-block-head"><div><p class="eyebrow">${esc(projectCompany(project)?.name || 'Firma')}</p><h2>${esc(project.name)}</h2><p class="muted">${esc(projectInvestor(project)?.name || project.investor || 'Investitor nije unet')} · ${esc(project.location || 'Mesto nije uneto')}</p></div><div class="list-actions"><span class="status-badge ${project.status === 'finished' ? 'finished' : ''}">${project.status === 'finished' ? 'Završeno' : 'Aktivno'}</span><button type="button" data-act="addJournal" data-project="${project.id}" class="primary">Novi dnevnik</button><button type="button" data-act="editProject" data-id="${project.id}">Izmeni</button><button type="button" data-act="deleteProject" data-id="${project.id}" class="danger">Obriši</button></div></header>
-    <div class="journal-list">${project.journals.length ? `<div class="muted small">${project.journals.length} dnevnik(a) · ${project.journals.reduce((sum, journal) => sum + journal.entries.length, 0)} popunjenih listova</div>` : '<div class="muted small">Za ovo gradilište još nema dnevnika.</div>'}</div>
+    <div class="journal-list">${project.journals.length ? `<div class="muted small">${project.journals.length} dnevnik(a) · ${project.journals.reduce((sum, journal) => sum + journal.entries.length, 0)} popunjenih listova</div>${project.journals.map(journal=>renderProjectSignatories(project,journal)).join('')}` : '<div class="muted small">Za ovo gradilište još nema dnevnika.</div>'}</div>
   </article>`).join('');
   return `<section class="panel"><div class="page-heading"><div><p class="eyebrow">${esc(company?.name || 'Organizacija')}</p><h1>Gradilišta</h1><p class="muted">Svako gradilište pripada jednoj firmi i jednom investitoru, a može imati više nezavisnih dnevnika.</p></div><button type="button" class="primary" data-act="addProject">Novo gradilište</button></div>${cards || '<div class="empty">Nema unetih gradilišta za izabranu firmu.</div>'}</section>${projectDraft ? renderProjectForm(projectDraft) : ''}`;
 }
 
+function renderProjectSignatories(project,journal){
+ const fields=[['responsible','Odgovorni izvođač radova'],['keeper','Vodi dnevnik'],['supervision','Stručni nadzor']];
+ return `<details class="project-signatories"><summary><strong>${esc(journal.title)}</strong><span class="muted">${journal.entries.length} listova · ${journal.status==='finished'?'Arhiviran':'Aktivan'}</span><span class="signatories-edit">Izmeni odgovorna lica</span></summary><form class="project-signatories-form" data-journal="${esc(journal.id)}" data-project="${esc(project.id)}"><p class="muted">Izmena se primenjuje na sve postojeće i buduće listove ovog dnevnika, uključujući novi PDF i štampu.</p><div class="grid">${fields.map(([key,label])=>`<label><span>${label}</span><input name="${key}" value="${esc(journal[key]||'')}" autocomplete="off"></label>`).join('')}</div><div class="actions"><button type="submit" class="primary">Sačuvaj na svim listovima</button></div></form></details>`;
+}
 function journalCard(project, journal) {
   const active = journal.id === state.activeJournalId;
   return `<div class="journal-card ${active ? 'active-journal' : ''}"><div><div class="list-title">${esc(journal.title)} ${active ? '<span class="pill">Aktivan izbor</span>' : ''}</div><div class="list-summary">${esc(project.name)} · ${esc(projectInvestor(project)?.name || project.investor || 'Bez investitora')} · ${esc(journal.trade)}</div><div class="muted small">${journal.entries.length} listova</div></div><div class="list-actions"><span class="status-badge ${journal.status === 'finished' ? 'finished' : ''}">${journal.status === 'finished' ? 'Završen' : 'Aktivan'}</span><button type="button" data-act="openJournal" data-id="${journal.id}">Otvori</button><button type="button" data-act="editJournal" data-id="${journal.id}">Izmeni</button><button type="button" data-act="deleteJournal" data-id="${journal.id}" class="danger">Obriši</button></div></div>`;
@@ -1564,6 +1568,19 @@ document.addEventListener('submit', event => {
   event.preventDefault();
   const form = event.target;
   if (form.id === 'entryForm') return;
+  if(form.matches('.project-signatories-form')){
+   const found=locateJournal(form.dataset.journal);
+   if(!found||found.project.id!==form.dataset.project)return;
+   const values=formObject(form),keys=['responsible','keeper','supervision'];
+   if(!keys.some(k=>String(found.journal[k]||'')!==String(values[k]||'').trim())){setStatus('Nema novih izmena.');return;}
+   if(!window.confirm('Promeniti odgovorna lica na svim postojećim i budućim listovima izabranog dnevnika?'))return;
+   const previous=Object.fromEntries([...keys,'updatedAt'].map(k=>[k,found.journal[k]]));
+   keys.forEach(k=>found.journal[k]=String(values[k]||'').trim());
+   found.journal.updatedAt=new Date().toISOString();
+   if(!persist('Odgovorna lica su sačuvana lokalno za sve listove dnevnika.')){Object.assign(found.journal,previous);setStatus('Izmena nije sačuvana. Pokušajte ponovo.');return;}
+   render();return;
+  }
+
   if (!validateForm(form)) return;
 
   if (form.id === 'journalForm' && !journalDraft?.journal?.id) {
