@@ -1802,3 +1802,30 @@ if (false) {
 
 
 
+
+/* Print only the physical journal pages, independent of screen layout and zoom. */
+function preparePhysicalPrint(){
+ const sheets=Array.from(document.querySelectorAll('#view .original-sheet.journal-sheet'));
+ if(!sheets.length)return;
+ document.getElementById('physicalPrintRoot')?.remove();
+ const root=document.createElement('div');root.id='physicalPrintRoot';
+ root.style.cssText='display:block;position:absolute;left:-20000px;top:0;width:281.6mm;visibility:hidden;';
+ document.body.append(root);
+ for(const sheet of sheets){
+  const page=document.createElement('div');page.className='physical-print-page';
+  const clone=sheet.cloneNode(true);
+  clone.style.cssText='position:absolute;top:0;left:0;width:281.6mm;max-width:none;margin:0;transform:none;transform-origin:top left;';
+  page.append(clone);root.append(page);
+  const pxPerMm=clone.offsetWidth/281.6;
+  const height=Math.max(clone.offsetHeight,clone.scrollHeight);
+  const scale=Math.min(1,177*pxPerMm/Math.max(1,height));
+  clone.style.transform='scale('+scale+')';
+  clone.style.left=((281.6*(1-scale))/2)+'mm';
+  page.style.height=(height*scale/pxPerMm)+'mm';
+ }
+ root.removeAttribute('style');
+ document.body.classList.add('physical-print-ready');
+}
+function clearPhysicalPrint(){document.body.classList.remove('physical-print-ready');document.getElementById('physicalPrintRoot')?.remove();}
+window.addEventListener('beforeprint',preparePhysicalPrint);
+window.addEventListener('afterprint',clearPhysicalPrint);
