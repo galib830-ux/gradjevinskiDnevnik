@@ -676,3 +676,13 @@ label { color: #52525b; font-size: .82rem; font-weight: 620; }
 .original-sheet .original-work,.original-sheet .original-remarks{line-height:19px!important;font-size:13.333333px!important;padding-top:0;padding-bottom:0;-webkit-text-size-adjust:none;text-size-adjust:none}
 .original-sheet .journal-rules{position:absolute;display:block;inset:0;pointer-events:none}
 .original-sheet .journal-rule{position:absolute;left:0;right:0;height:19px;min-height:19px;max-height:19px;box-sizing:border-box;border-bottom:1px solid #777}
+
+/* One actual text row per writing rule; independent baselines in browser and PDF. */
+.original-sheet .original-body[data-row-layout="true"] .original-work,
+.original-sheet .original-body[data-row-layout="true"] .original-remarks{padding:0;min-width:0}
+.original-sheet .journal-writing-row{display:block;box-sizing:border-box;height:19px;min-height:19px;max-height:19px;padding:0 1mm 2px;line-height:16px!important;white-space:pre;overflow:visible;border-bottom:1px solid #999;color:#000}
+.original-sheet .journal-writing-row:last-child{border-bottom:0}
+.original-sheet .original-shifts>div{grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,.65fr) auto;align-items:center;gap:.65mm;min-height:4mm;font-size:9pt;line-height:1.1}
+.original-sheet .original-shifts .shift-time{display:flex;align-items:center;gap:.7mm;min-width:0;white-space:nowrap}
+.original-sheet .original-shifts u{display:block;flex:1;min-width:0;text-align:center;white-space:nowrap;line-height:1.1;padding:0 0 1px;min-height:3mm}
+.original-sheet .original-shifts .shift-time>span{flex:none;white-space:nowrap}

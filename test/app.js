@@ -1006,23 +1006,49 @@ function journalCover(project,journal){
  return `<article class="journal-sheet original-sheet diary-cover"><div class="cover-frame"><div class="cover-top">${sketch}<img class="cover-brand" src="./smart-dnevnik-logo.png" alt="Smart Dnevnik"><div class="cover-top-rule"></div></div><div class="cover-heading"><h1>GRAĐEVINSKI DNEVNIK</h1><div><i>${esc(journal.trade||journal.title||'')}</i></div></div><div class="cover-grid">${field('Izvođač',journal.contractor||company?.name)}${field('Investitor',journal.investorName??investor?.name??project.investor)}${field('Odgovorni izvođač',journal.responsible)}${field('Nadzorni organ',journal.supervision)}${field('Objekat',project.name)}${field('Mesto',project.location)}${field('Početak radova','')}${field('Završetak radova','')}</div><div class="cover-bottom-rule"></div></div></article>`;
 }
 // Keep the writing rules aligned with the actual text line boxes, including legacy long sheets.
-function journalRuleCount(height,lineHeight){
- return Number.isFinite(height)&&Number.isFinite(lineHeight)&&lineHeight>0?Math.max(19,Math.ceil((height-1)/lineHeight)):19;
+// Wrap text using the browser's actual font/layout, then render each line with its own rule.
+function journalTextRows(cell){
+ const value=cell.textContent||'';
+ if(!value)return [];
+ const node=cell.firstChild;
+ if(!node||node.nodeType!==3)return value.split('\n');
+ const range=document.createRange(),rows=[];
+ const scale=cell.getBoundingClientRect().width/Math.max(1,cell.offsetWidth);
+ const tolerance=Math.max(.1,9*scale);
+ let line='',top=null,offset=0;
+ for(const char of value){
+  const start=offset;offset+=char.length;
+  if(char==='\n'){rows.push(line);line='';top=null;continue;}
+  range.setStart(node,start);range.setEnd(node,offset);
+  const rect=range.getClientRects()[0];
+  if(rect&&rect.height>0){
+   if(top!==null&&Math.abs(rect.top-top)>tolerance){rows.push(line);line='';top=null;}
+   if(top===null)top=rect.top;
+  }
+  line+=char;
+ }
+ rows.push(line);
+ return rows;
 }
 function alignJournalRules(root=document){
  for(const body of root.querySelectorAll('.original-sheet .original-body')){
-  const rules=body.querySelector('.journal-rules');
-  if(!rules)continue;
-  const lineHeight=19;
-  const count=journalRuleCount(body.offsetHeight,lineHeight);
-  if(rules.childElementCount!==count||rules.dataset.pitch!=='19'){
+  if(body.dataset.rowLayout==='true')continue;
+  const work=body.querySelector('.original-work'),remarks=body.querySelector('.original-remarks');
+  if(!work||!remarks)continue;
+  const workRows=journalTextRows(work),remarkRows=journalTextRows(remarks);
+  const count=Math.max(19,workRows.length,remarkRows.length);
+  for(const [cell,rows] of [[work,workRows],[remarks,remarkRows]]){
    const fragment=document.createDocumentFragment();
-   for(let i=0;i<count;i++){
-    const rule=document.createElement('div');rule.className='journal-rule';
-    rule.style.top=(i*lineHeight)+'px';fragment.append(rule);
+   for(let index=0;index<count;index++){
+    const row=document.createElement('div');
+    row.className='journal-writing-row';
+    row.textContent=rows[index]||'';
+    fragment.append(row);
    }
-   rules.replaceChildren(fragment);rules.dataset.pitch='19';
+   cell.replaceChildren(fragment);
   }
+  body.querySelector('.journal-rules')?.remove();
+  body.dataset.rowLayout='true';
  }
 }
 function journalSheet(project,journal,entry) {
@@ -1034,7 +1060,7 @@ function journalSheet(project,journal,entry) {
  <div class="original-top"><div class="original-ident"><div>Izvođač: <u>${blank(journal.contractor||company?.name)}</u></div><div>Objekat: <u>${blank(project.name)}</u></div><div>Mesto: <u>${blank(project.location)}</u></div></div>
  <div class="original-investor"><div>Investitor: <u>${blank(journal.investorName??investor?.name??project.investor)}</u></div><div>Adresa: <u>${blank(journal.investorAddress??investor?.address)}</u></div><div>Mesto: <u>${blank(journal.investorCity??investor?.city)}</u></div></div>
  <div class="original-title"><strong>GRAĐEVINSKI DNEVNIK</strong><div>Dan: <u>${blank(weekday(entry.date))}</u> Datum: <u>${blank(formatDate(entry.date))}</u></div></div><div class="original-number">${String(entry.number).padStart(2,'0')}</div></div>
- <div class="original-meta"><div class="original-hours"><div>Radno vreme:</div><div class="original-shifts">${[1,2,3].map(i=>`<div><span>${['I','II','III'][i-1]} Smena od</span><u>${blank(entry['shift'+i+'From'])}</u><span>do</span><u>${blank(entry['shift'+i+'To'])}</u><span>ukupno</span><u>${blank(entry['shift'+i+'Hours'])}</u><span>čas.</span></div>`).join('')}</div></div>
+ <div class="original-meta"><div class="original-hours"><div>Radno vreme:</div><div class="original-shifts">${[1,2,3].map(i=>`<div><span>${['I','II','III'][i-1]} Smena od</span><span class="shift-time"><u>${blank(entry['shift'+i+'From'])}</u><span>čas.</span></span><span>do</span><span class="shift-time"><u>${blank(entry['shift'+i+'To'])}</u><span>čas.</span></span><span>ukupno</span><u>${blank(entry['shift'+i+'Hours'])}</u><span>čas.</span></div>`).join('')}</div></div>
  <table class="original-staff"><colgroup><col style="width:13%"><col style="width:8%"><col style="width:8%"><col style="width:9%"><col style="width:8%"><col style="width:16%"><col style="width:38%"></colgroup><thead><tr><th rowspan="2">Smena</th><th colspan="5">Broj radnika</th><th rowspan="2">Mehanizacija</th></tr><tr><th>građ.<br>radn.</th><th>zanat.</th><th>teh.<br>osob.</th><th>ostali</th><th>ukupno</th></tr></thead><tbody>${[1,2,3].map(i=>`<tr><td><b>${['I','II','III'][i-1]}</b></td>${STAFF_KEYS.map(k=>`<td>${blank(entry[staffKey(i,k)])}</td>`).join('')}<td>${shiftTotal(entry,i)}</td><td>${blank(entry[staffKey(i,'machinery')])}</td></tr>`).join('')}</tbody></table>
  <div class="original-weather"><div class="original-weather-label"><span>Temperatura</span><span>Vreme</span></div>${[1,2,3].map(i=>`<div class="original-weather-row"><span>U <u>${blank(entry['weather'+i+'Time'])}</u> čas. <u>${entry['weather'+i+'Temp']!==''&&entry['weather'+i+'Temp']!=null?blank(entry['weather'+i+'Temp'])+'°':''}</u></span><div><u>${blank(entry['weather'+i+'Desc'])}</u><small>${['(sunčano, oblačno, kiša)','(brzina vetra)','(nivo podz. voda)'][i-1]}</small></div></div>`).join('')}</div></div>
  <div class="original-head"><div>O P I S &nbsp; R A D A</div><div>P R I M E D B E</div></div>
@@ -1106,11 +1132,10 @@ function pdfTextLines(value,field){
  sheet.style.cssText='position:fixed;left:-20000px;top:0;visibility:hidden;pointer-events:none;margin:0;';
  const body=document.createElement('div');body.className='original-body';body.style.minHeight='0';body.style.alignItems='start';
  const work=document.createElement('div'),remarks=document.createElement('div');work.className='original-work';remarks.className='original-remarks';
- const cell=field==='remarks'?remarks:work;cell.textContent=(state.settings.cyrillic?displayCyrillic(value):String(value))+(String(value).endsWith('\n')?'\u200b':'');
+ const cell=field==='remarks'?remarks:work;cell.textContent=(state.settings.cyrillic?displayCyrillic(value):String(value));
  const frame=document.createElement('div');frame.className='original-frame';
  body.append(work,remarks);frame.append(body);sheet.append(frame);document.body.append(sheet);
- const lineHeight=parseFloat(getComputedStyle(cell).lineHeight);
- const lines=Math.max(0,Math.ceil((cell.getBoundingClientRect().height-.5)/lineHeight));sheet.remove();return lines;
+ const lines=journalTextRows(cell).length;sheet.remove();return lines;
 }
 const pdfAccepted=new WeakMap();
 function pdfLineStatus(field, rejected=false){
