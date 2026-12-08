@@ -888,7 +888,7 @@ function renderEntryForm(project, journal) {
     <section class="form-section"><h2>Radnici i mehanizacija</h2>${staffRows([1])}${entryAccordion('Radnici i mehanizacija – II i III smena',staffRows([2,3]),hasExtraStaff)}</section>
     <section class="form-section">${entryAccordion('Temperatura i vreme',`<div class="weather-inputs"><div class="weather-input-row weather-head"><span>Vreme merenja</span><span>Temperatura °C</span><span>Vremenske prilike</span></div>${[1,2,3].map(index => `<div class="weather-input-row">${smallInput(`weather${index}Time`, entry[`weather${index}Time`], 'time')}${smallInput(`weather${index}Temp`, entry[`weather${index}Temp`], 'text', 'inputmode="decimal"')}${smallInput(`weather${index}Desc`, entry[`weather${index}Desc`], 'text', 'placeholder="Sunčano, oblačno, kiša…"')}</div>`).join('')}</div>`,hasWeather)}</section>
     <section class="form-section"><h2>Opis rada</h2><div class="entry-work-main"><label><span>Opis rada <b class="required">*</b></span><textarea class="tall" name="work" required placeholder="Šta je rađeno, gde, u kojoj količini i fazi…">${esc(entry.work || '')}</textarea></label></div>${entryAccordion('Primedbe',`<label><span>Primedbe</span><textarea class="tall" name="remarks" placeholder="Nalozi nadzora, zastoji, kontrole, izmene…">${esc(entry.remarks || '')}</textarea></label>`,entryHasValue(entry.remarks))}</section>
-    <div class="actions entry-finish-actions"><button type="button" class="primary" data-act="saveAndNew">Nova strana</button><button type="button" data-act="saveAndExit">Pregled dnevnika</button><span class="muted">Oba dugmeta automatski čuvaju trenutnu stranu.</span></div>
+    <div class="actions entry-finish-actions"><button type="button" class="primary" data-act="saveAndNew">Nova strana</button><button type="button" data-act="saveAndExit">${editingEntryId?'Sačuvaj izmene':'Pregled dnevnika'}</button><span class="muted">Oba dugmeta automatski čuvaju trenutnu stranu.</span></div>
   </form>${previous ? renderPreviousReference(previous) : ''}</div>`;
 }
 
@@ -1094,7 +1094,7 @@ function pdfLineStatus(field, rejected=false){
  let hint=field.parentElement.querySelector('.pdf-line-status');
  if(!hint){hint=document.createElement('small');hint.className='pdf-line-status';hint.setAttribute('aria-live','polite');field.after(hint);}
  hint.classList.toggle('limit-warning',lines>=17||rejected);
- hint.textContent=rejected?'Tekst nije dodat: nema dovoljno prostora. Sačuvajte list i nastavite na novom.':lines>19?lines+' / 19 linija — skratite tekst pre završetka lista.':lines+' / 19 linija · '+(19-lines)+' slobodno'+(lines===19?' — nastavite na novom listu.':lines>=17?' — približavate se kraju lista.':'');
+ hint.textContent=rejected?'Tekst nije dodat: nema dovoljno prostora. Sačuvajte list i nastavite na novom.':lines>19?lines+' / 19 linija — '+(editingEntryId?'skratite tekst za pravilan A4 prikaz. Izmene se čuvaju.':'skratite tekst pre završetka lista.'):lines+' / 19 linija · '+(19-lines)+' slobodno'+(lines===19?' — nastavite na novom listu.':lines>=17?' — približavate se kraju lista.':'');
  return lines;
 }
 function initPdfLineLimits(){
@@ -1125,7 +1125,7 @@ function installDictation(){
  const spoken=Array.from(e.results).filter(x=>x.isFinal).map(x=>x[0].transcript.trim()).join(' ').trim();if(!spoken)return;
  const latin=spoken.replace(/[А-Яа-яЁёЂђЈјЉљЊњЋћЏџ]/g,ch=>({'А':'A','Б':'B','В':'V','Г':'G','Д':'D','Ђ':'Đ','Е':'E','Ж':'Ž','З':'Z','И':'I','Ј':'J','К':'K','Л':'L','Љ':'Lj','М':'M','Н':'N','Њ':'Nj','О':'O','П':'P','Р':'R','С':'S','Т':'T','Ћ':'Ć','У':'U','Ф':'F','Х':'H','Ц':'C','Ч':'Č','Џ':'Dž','Ш':'Š','а':'a','б':'b','в':'v','г':'g','д':'d','ђ':'đ','е':'e','ж':'ž','з':'z','и':'i','ј':'j','к':'k','л':'l','љ':'lj','м':'m','н':'n','њ':'nj','о':'o','п':'p','р':'r','с':'s','т':'t','ћ':'ć','у':'u','ф':'f','х':'h','ц':'c','ч':'č','џ':'dž','ш':'š'})[ch]||ch);
  const old=field.value;const next=old+(old&&!/\s$/.test(old)?' ':'')+latin;
- if(pdfTextLines(next,field.name)>19){outcome='Dostignut je limit od 19 linija. Tekst nije dodat. Nastavite na novom listu.';status.textContent=outcome;return;}
+ if(!editingEntryId&&pdfTextLines(next,field.name)>19){outcome='Dostignut je limit od 19 linija. Tekst nije dodat. Nastavite na novom listu.';status.textContent=outcome;return;}
  field.value=next;field.dispatchEvent(new Event('input',{bubbles:true}));outcome=field.value===next?'Tekst je unet. Proverite mere i stručne izraze.':'Tekst nije dodat zbog ograničenja lista.';status.textContent=outcome;
  };
  recognition.onerror=e=>{if(activeDictation!==current)return;outcome=e.error==='not-allowed'?'Mikrofon nije dozvoljen. Proverite dozvole ili koristite diktiranje tastature.':e.error==='language-not-supported'?'Srpski nije podržan u ovom pregledaču. Probajte diktiranje tastature.':'Prepoznavanje govora nije uspelo. Probajte ponovo ili koristite tastaturu.';status.textContent=outcome;};
@@ -1135,6 +1135,12 @@ function installDictation(){
  }
 }
 function enforcePdfLineLimit(field,event){
+ // Existing sheets must remain freely editable; never restore previous text while correcting them.
+ if(editingEntryId){
+   pdfAccepted.set(field,{value:field.value,lines:pdfLineStatus(field)});
+   return true;
+ }
+
  const previous=pdfAccepted.get(field)||{value:'',lines:0},lines=pdfTextLines(field.value,field.name);
  // Never prevent deletion, cutting or shorter replacements, even on legacy overfull sheets.
  const reducing=event?.inputType?.startsWith('delete')||field.value.length<previous.value.length;
@@ -1152,7 +1158,7 @@ function saveCurrentEntry() {
   const journal = activeJournal();
   if (!form || !journal) return null;
   for(const field of form.querySelectorAll('[data-time24]'))if(!field.checkValidity()){field.closest('details')?.setAttribute('open','');field.reportValidity();field.focus();return null;}
-  for(const field of [form.elements.work,form.elements.remarks]){if(field&&pdfLineStatus(field)>19&&!editingEntryId){field.closest('details')?.setAttribute('open','');field.focus();setStatus('Tekst prelazi 19 linija. Skratite ga pre završetka lista.');return null;}}
+  for(const field of [form.elements.work,form.elements.remarks]){if(!editingEntryId&&field&&pdfLineStatus(field)>19){field.closest('details')?.setAttribute('open','');field.focus();setStatus('Tekst prelazi 19 linija. Skratite ga pre završetka lista.');return null;}}
   const values = formObject(form);
   if (!values.date) values.date = today();
   if (editingEntryId) {
@@ -1737,7 +1743,15 @@ document.addEventListener('input', event => {
    if(!valid)return;
    target.dataset.lastValid=target.value;
   }
-  if(target.matches('#entryForm textarea[name="work"],#entryForm textarea[name="remarks"]')&&!enforcePdfLineLimit(target,event))return;
+  if(target.matches('#entryForm textarea[name="work"],#entryForm textarea[name="remarks"]')){
+   if(editingEntryId){
+    // Schedule persistence before layout measurement, so an unexpected measurement error cannot swallow edits.
+    scheduleEntryAutosave();
+    try{pdfLineStatus(target);}catch(error){console.warn('PDF line count unavailable',error);}
+    return;
+   }
+   if(!enforcePdfLineLimit(target,event))return;
+  }
   if (target.closest('#journalForm') && ['companyName','investorName','projectName'].includes(target.name)) {
     updateUnifiedChoices(target.form, target.name);
     return;
