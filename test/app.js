@@ -48,7 +48,7 @@ const SAMPLE_ENTRY = {
   remarks: 'Izvršena vizuelna kontrola spojeva i pričvršćenja. Manje pomeranje trase usaglašeno sa stručnim nadzorom.'
 };
 
-const SETTINGS_DEFAULTS={skipSaturday:true,skipSunday:true,copyHours:true,copyStaff:true,cover:true,monochrome:false,darkMode:false,tutorialSeen:false};
+const SETTINGS_DEFAULTS={skipSaturday:true,skipSunday:true,copyHours:true,copyStaff:true,cover:true,monochrome:false,darkMode:false,cyrillic:false,tutorialSeen:false};
 let state = loadState();
 let tab = 'dashboard';
 let companyDraft = null;
@@ -449,6 +449,35 @@ function go(nextTab) {
   window.scrollTo({top: 0, behavior: 'smooth'});
 }
 
+const scriptMap={a:'а',b:'б',c:'ц',č:'ч',ć:'ћ',d:'д',đ:'ђ',e:'е',f:'ф',g:'г',h:'х',i:'и',j:'ј',k:'к',l:'л',m:'м',n:'н',o:'о',p:'п',r:'р',s:'с',š:'ш',t:'т',u:'у',v:'в',z:'з',ž:'ж',lj:'љ',nj:'њ',dž:'џ'};
+function displayCyrillic(value){
+ return String(value).replace(/[\p{Script=Latin}]+/gu,word=>{
+ if(/^(?:PDF|JSON|DN|PN|PPR|PVC|PEHD|KST|AI|API|AM|PM|I|II|III|IV|V|VI|VII|VIII|IX|X|XL|Smart|Safari|Chrome|iPhone|Android|Supabase|Headers|footers|email)$/i.test(word)&&word.length>1)return word;
+ if(/^[IVX]+$/.test(word))return word;
+ return word.replace(/dž|lj|nj|[a-zčćđšž]/giu,m=>{const x=scriptMap[m.toLowerCase()];return x?(m[0]===m[0].toUpperCase()?x.toUpperCase():x):m;});
+ });
+}
+const scriptOriginals=new WeakMap(),scriptAttrs=new WeakMap();
+function applyScript(root=document.body){
+ const on=!!state.settings.cyrillic;
+ document.documentElement.lang=on?'sr-Cyrl':'sr-Latn';
+ const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+ let n;while(n=walker.nextNode()){
+ const p=n.parentElement;if(!p||p.closest('script,style,textarea,svg,[contenteditable],#adminAnnouncements'))continue;
+ if(p.tagName==='OPTION'&&!p.hasAttribute('value'))p.setAttribute('value',p.value);
+ const old=scriptOriginals.get(n),original=old&&n.nodeValue===old.shown?old.original:n.nodeValue;
+ const shown=on?displayCyrillic(original):original;
+ scriptOriginals.set(n,{original,shown});if(n.nodeValue!==shown)n.nodeValue=shown;
+ }
+ for(const e of root.querySelectorAll('[placeholder],[aria-label],[title]')){
+ if(e.closest('svg'))continue;
+ const saved=scriptAttrs.get(e)||{};
+ for(const k of ['placeholder','aria-label','title']){if(!e.hasAttribute(k))continue;const v=e.getAttribute(k),original=saved[k]&&saved[k].shown===v?saved[k].original:v,shown=on?displayCyrillic(original):original;saved[k]={original,shown};if(v!==shown)e.setAttribute(k,shown);}
+ scriptAttrs.set(e,saved);
+ }
+}
+let scriptObserver=null;
+function watchScript(){if(scriptObserver)return;scriptObserver=new MutationObserver(()=>{applyScript();});scriptObserver.observe(document.body,{subtree:true,childList:true,characterData:true});}
 function applyAppearance(){document.documentElement.classList.toggle('smart-dark',state.settings.darkMode);document.querySelector('meta[name="theme-color"]')?.setAttribute('content',state.settings.darkMode?'#18181b':'#ffffff');}
 function render() {
   stopDictation();
@@ -477,6 +506,7 @@ function render() {
   if ($('journalForm')?.elements.companyName) updateUnifiedChoices($('journalForm'), '');
   updateDateHint();
   if(tab==='new')initPdfLineLimits();
+  applyScript();watchScript();
   if(tab==='preview')setupSheetZoom();
   if (tab === 'new' && !editingEntryId) window.setTimeout(() => document.querySelector('#entryForm [name="work"]')?.focus(), 40);
 }
@@ -674,7 +704,7 @@ function renderSettings(){
  ${section('PDF i štampanje','Naslovna strana i boja obrasca',toggle('cover','Naslovna strana celog dnevnika','Samo pri izvozu ili štampi celog dnevnika.')+toggle('monochrome','Crno-bela štampa','Ukloni žutu pozadinu iz tabele radnika.')+'<p class="muted">Za štampanje bez datuma i naziva pregledača isključite Headers and footers u prozoru za štampu.</p>')}
  ${section('Podaci i sinhronizacija','Status čuvanja i rezervne kopije',`<p id="settingsSyncStatus">${window.SmartCloud.isSynced?'Sve izmene sačuvane u bazi.':'Proverite indikator čuvanja.'}</p><p id="settingsLastSync" class="muted">Poslednja potvrđena sinhronizacija: ${esc(window.SmartCloud.lastSync||'—')}</p><div class="actions"><button type="button" data-act="exportData">Preuzmi rezervnu kopiju</button><button type="button" data-go="backup">Arhiva i rezervne kopije</button>${window.SmartCloud.profile?.is_admin?'<button type="button" data-account="legacyImport">Prenesi stare lokalne podatke</button>':''}</div>`)}
  ${section('Pomoć i podrška','Tutorijal, uputstva i novosti','<div class="actions"><button type="button" data-go="help">Centar za pomoć</button><button type="button" data-act="startTutorial">Započni tutorijal</button><button type="button" data-act="showNews">Šta je novo?</button></div>')}
- ${section('Izgled','Prikaz aplikacije',toggle('darkMode','Tamni režim','Menja izgled aplikacije, ne PDF obrasca.'))}
+ ${section('Izgled','Prikaz aplikacije',toggle('darkMode','Tamni režim','Menja izgled aplikacije, ne PDF obrasca.')+toggle('cyrillic','Ćirilica','Prikaži aplikaciju i PDF na ćirilici. Isključeno: latinica. Uneti podaci ostaju u originalu.'))}
  <button type="button" class="settings-logout" data-account="accountLogout">Odjavi se</button></section>`;
 }
 
@@ -827,6 +857,7 @@ function renderEntries(project, journal) {
 }
 
 function smallInput(name, value, type = 'text', extra = '') {
+  if(type==='time')return `<input name="${name}" type="text" inputmode="numeric" maxlength="5" placeholder="HH:MM" aria-label="Vreme (24 h)" data-time24 data-last-valid="${esc(value||'')}" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" value="${esc(value||'')}">`;
   return `<input name="${name}" type="${type}" value="${esc(value || '')}" ${extra}>`;
 }
 
@@ -891,6 +922,7 @@ async function exportDiaryPdf(project,journal,scope,mode,explicitRange=null) {
  for(let i=0;i<pages.length;i++){
  setStatus('Priprema PDF-a: '+(i+1)+' / '+pages.length);
  stage.innerHTML=pages[i] ? journalSheet(project,journal,pages[i]) : journalCover(project,journal);
+ applyScript(stage);
  const sheet=stage.firstElementChild;sheet.style.margin='0';
  await document.fonts?.ready;
  await Promise.all(Array.from(sheet.querySelectorAll('img')).map(img=>img.decode?.().catch(()=>{})||Promise.resolve()));
@@ -993,7 +1025,9 @@ function renderBackupTools() {
 }
 
 function formObject(form) {
-  return Object.fromEntries(new FormData(form).entries());
+ const values=Object.fromEntries(new FormData(form).entries());
+ for(const field of form.querySelectorAll('[data-time24]'))if(field.value&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(field.value))values[field.name]=field.dataset.lastValid||'';
+ return values;
 }
 
 function validateForm(form) {
@@ -1046,7 +1080,7 @@ function pdfTextLines(value,field){
  sheet.style.cssText='position:fixed;left:-20000px;top:0;visibility:hidden;pointer-events:none;margin:0;';
  const body=document.createElement('div');body.className='original-body';body.style.minHeight='0';body.style.alignItems='start';
  const work=document.createElement('div'),remarks=document.createElement('div');work.className='original-work';remarks.className='original-remarks';
- const cell=field==='remarks'?remarks:work;cell.textContent=String(value)+(String(value).endsWith('\n')?'\u200b':'');
+ const cell=field==='remarks'?remarks:work;cell.textContent=(state.settings.cyrillic?displayCyrillic(value):String(value))+(String(value).endsWith('\n')?'\u200b':'');
  body.append(work,remarks);sheet.append(body);document.body.append(sheet);
  const lines=Math.ceil((cell.getBoundingClientRect().height-.05)/parseFloat(getComputedStyle(cell).lineHeight));sheet.remove();return lines;
 }
@@ -1107,6 +1141,7 @@ function saveCurrentEntry() {
   const form = $('entryForm');
   const journal = activeJournal();
   if (!form || !journal) return null;
+  for(const field of form.querySelectorAll('[data-time24]'))if(!field.checkValidity()){field.closest('details')?.setAttribute('open','');field.reportValidity();field.focus();return null;}
   for(const field of [form.elements.work,form.elements.remarks]){if(field&&pdfLineStatus(field)>19){field.closest('details')?.setAttribute('open','');field.focus();setStatus('Tekst prelazi 19 linija. Skratite ga pre završetka lista.');return null;}}
   const values = formObject(form);
   if (!values.date) values.date = today();
@@ -1621,7 +1656,7 @@ document.addEventListener('submit', event => {
 
 document.addEventListener('change', async event => {
   const target = event.target;
-  if(target.matches('input[data-setting]')&&Object.hasOwn(SETTINGS_DEFAULTS,target.dataset.setting)){const key=target.dataset.setting,old=state.settings[key];state.settings[key]=target.checked;applyAppearance();if(!persist('Podešavanje je sačuvano lokalno.')){state.settings[key]=old;target.checked=old;applyAppearance();setStatus('Podešavanje nije sačuvano.');}return;}
+  if(target.matches('input[data-setting]')&&Object.hasOwn(SETTINGS_DEFAULTS,target.dataset.setting)){const key=target.dataset.setting,old=state.settings[key];state.settings[key]=target.checked;applyAppearance();if(key==='cyrillic')applyScript();if(!persist('Podešavanje je sačuvano lokalno.')){state.settings[key]=old;target.checked=old;applyAppearance();if(key==='cyrillic')applyScript();setStatus('Podešavanje nije sačuvano.');}return;}
   if (target.id === 'activeCompanySelect') {
     state.activeCompanyId = target.value;
     const firstProject = state.projects.find(project => project.companyId === target.value);
@@ -1671,6 +1706,14 @@ document.addEventListener('change', async event => {
 
 document.addEventListener('input', event => {
   const target = event.target;
+  if(target.matches('[data-time24]')){
+   const digits=target.value.replace(/[^0-9]/g,'').slice(0,4);
+   target.value=digits.length>2?digits.slice(0,2)+':'+digits.slice(2):digits;
+   const valid=!target.value||/^([01]\d|2[0-3]):[0-5]\d$/.test(target.value);
+   target.setCustomValidity(valid?'':'Unesite vreme od 00:00 do 23:59.');
+   if(!valid)return;
+   target.dataset.lastValid=target.value;
+  }
   if(target.matches('#entryForm textarea[name="work"],#entryForm textarea[name="remarks"]')&&!enforcePdfLineLimit(target))return;
   if (target.closest('#journalForm') && ['companyName','investorName','projectName'].includes(target.name)) {
     updateUnifiedChoices(target.form, target.name);

@@ -73,7 +73,7 @@ async function sync(){
  busy=true;
  try{
   const ps=await request('/rest/v1/account_profiles?select=*',undefined,'GET');
-  profile=ps[0];if(!profile?.active||(profile.expires_at&&Date.parse(profile.expires_at)<=Date.now()))throw Error('Pristup nalogu je istekao ili je deaktiviran.');
+  profile=ps[0];updateExpiryNotice();if(!profile?.active||(profile.expires_at&&Date.parse(profile.expires_at)<=Date.now()))throw Error('Pristup nalogu je istekao ili je deaktiviran.');
   if(profile.must_change_password){password();return;}
   if(!await request('/rest/v1/rpc/current_access',{}))throw Error('Sesija više nije aktivna. Prijavite se ponovo.');
   if(cache.dirty){
@@ -119,8 +119,8 @@ async function open(){
  const local=JSON.parse(localStorage.getItem(key())||'null');
  cache=local?.dirty?local:{data:remote.data,revision:remote.revision,dirty:false};
  if(!cache.data)cache.data={projects:[]};
- saveCache();gate.hidden=true;layout.hidden=false;
- if(!started){started=true;const script=document.createElement('script');script.src='./app.js?v=admin-plans-20261208';script.onload=()=>{toolbar();void loadAdminMessages();if(local?.dirty&&local.revision!==remote.revision)conflict();else sync();};document.body.append(script);}
+ saveCache();gate.hidden=true;layout.hidden=false;updateExpiryNotice();
+ if(!started){started=true;const script=document.createElement('script');script.src='./app.js?v=script-time-expiry-20261208';script.onload=()=>{toolbar();void loadAdminMessages();if(local?.dirty&&local.revision!==remote.revision)conflict();else sync();};document.body.append(script);}
  else{window.smartReceive?.(cache.data);toolbar();}
 }
 function toolbar(){
@@ -202,6 +202,17 @@ function showSupport(){
  const d=document.createElement('dialog');d.className='password-dialog';d.innerHTML='<h2>Prijavi problem</h2><form><label>Naslov<input name="subject" maxlength="150" required></label><label>Opis<textarea name="body" maxlength="3000" required></textarea></label><p class="muted">Ne unosite lozinke niti poverljive podatke.</p><p role="status"></p><div class="actions"><button type="button" class="cancel">Zatvori</button><button class="primary">Pošalji</button></div></form>';document.body.append(d);d.showModal();d.onclose=()=>d.remove();d.querySelector('.cancel').onclick=()=>d.close();d.querySelector('form').onsubmit=async e=>{e.preventDefault();const f=e.target,b=f.querySelector('.primary');b.disabled=true;try{await admin({action:'support_submit',...Object.fromEntries(new FormData(f))});f.querySelector('[role=status]').textContent='Prijava je poslata administratoru.';}catch(err){f.querySelector('[role=status]').textContent=err.message;b.disabled=false;}};
 }
 window.smartSupport=showSupport;
+function updateExpiryNotice(){
+ const host=document.getElementById('subscriptionNotice');if(!host)return;
+ const expires=Date.parse(profile?.expires_at||''),remaining=expires-Date.now();
+ host.hidden=!(profile?.active&&!profile.is_admin&&Number.isFinite(expires)&&remaining>0&&remaining<=7*86400000);
+ if(host.hidden)return;
+ const hours=Math.ceil(remaining/3600000),days=Math.ceil(remaining/86400000);
+ const title=remaining<=86400000?'Pristup ističe u naredna 24 sata':remaining<=3*86400000?'Pristup ističe za najviše 3 dana':'Pristup ističe u narednih 7 dana';
+ host.dataset.urgent=remaining<=86400000?'true':'false';
+ const content=title+' · '+(remaining<=86400000?hours+' h':days+' dana')+'. Kontaktirajte administratora za produženje. Istek pristupa ne briše dnevnike.';
+ if(host.textContent!==content)host.textContent=content;
+}
 async function loadAdminMessages(){try{const result=await admin({action:'user_home'});const host=document.getElementById('adminAnnouncements');if(!host)return;host.replaceChildren();for(const m of result.messages||[]){const article=document.createElement('article');article.className='admin-announcement';const title=document.createElement('strong'),body=document.createElement('p');title.textContent=m.title;body.textContent=m.body;article.append(title,body);host.append(article);}}catch{}}
 function passwordDialog(user,save){
  const dialog=document.createElement('dialog');dialog.className='password-dialog';
