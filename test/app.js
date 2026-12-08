@@ -1134,10 +1134,16 @@ function installDictation(){
  };
  }
 }
-function enforcePdfLineLimit(field){
+function enforcePdfLineLimit(field,event){
  const previous=pdfAccepted.get(field)||{value:'',lines:0},lines=pdfTextLines(field.value,field.name);
- if(lines>19&&lines>=previous.lines&&field.value!==previous.value){
-   field.value=previous.value;pdfLineStatus(field,true);return false;
+ // Never prevent deletion, cutting or shorter replacements, even on legacy overfull sheets.
+ const reducing=event?.inputType?.startsWith('delete')||field.value.length<previous.value.length;
+ const correcting=lines<=previous.lines&&field.value.length<=previous.value.length;
+ if(lines>19&&!reducing&&!correcting&&field.value!==previous.value){
+   const cursor=field.selectionStart;
+   field.value=previous.value;
+   try{field.setSelectionRange(Math.min(cursor,field.value.length),Math.min(cursor,field.value.length));}catch{}
+   pdfLineStatus(field,true);return false;
  }
  pdfAccepted.set(field,{value:field.value,lines});pdfLineStatus(field);return true;
 }
@@ -1146,7 +1152,7 @@ function saveCurrentEntry() {
   const journal = activeJournal();
   if (!form || !journal) return null;
   for(const field of form.querySelectorAll('[data-time24]'))if(!field.checkValidity()){field.closest('details')?.setAttribute('open','');field.reportValidity();field.focus();return null;}
-  for(const field of [form.elements.work,form.elements.remarks]){if(field&&pdfLineStatus(field)>19){field.closest('details')?.setAttribute('open','');field.focus();setStatus('Tekst prelazi 19 linija. Skratite ga pre završetka lista.');return null;}}
+  for(const field of [form.elements.work,form.elements.remarks]){if(field&&pdfLineStatus(field)>19&&!editingEntryId){field.closest('details')?.setAttribute('open','');field.focus();setStatus('Tekst prelazi 19 linija. Skratite ga pre završetka lista.');return null;}}
   const values = formObject(form);
   if (!values.date) values.date = today();
   if (editingEntryId) {
@@ -1731,7 +1737,7 @@ document.addEventListener('input', event => {
    if(!valid)return;
    target.dataset.lastValid=target.value;
   }
-  if(target.matches('#entryForm textarea[name="work"],#entryForm textarea[name="remarks"]')&&!enforcePdfLineLimit(target))return;
+  if(target.matches('#entryForm textarea[name="work"],#entryForm textarea[name="remarks"]')&&!enforcePdfLineLimit(target,event))return;
   if (target.closest('#journalForm') && ['companyName','investorName','projectName'].includes(target.name)) {
     updateUnifiedChoices(target.form, target.name);
     return;
