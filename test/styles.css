@@ -663,3 +663,9 @@ label { color: #52525b; font-size: .82rem; font-weight: 620; }
 
 /* Allow mouse-wheel vertical scrolling to continue into the document. */
 @media screen and (pointer:fine){.sheet-viewport{overscroll-behavior:auto!important;overflow-x:auto;overflow-y:auto}.sheet-scale-space{overscroll-behavior:auto!important}}
+
+/* Consistent line spacing in preview, measurement, PDF and printing. */
+.original-sheet.journal-sheet{-webkit-text-size-adjust:none;text-size-adjust:none}
+.original-body{--journal-row-height:5mm;line-height:var(--journal-row-height);min-height:calc(19 * var(--journal-row-height));align-items:stretch}
+.original-work,.original-remarks{font-family:inherit;font-size:inherit;line-height:var(--journal-row-height);padding-block:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.journal-rule{height:var(--journal-row-height);flex:0 0 var(--journal-row-height);box-sizing:border-box}

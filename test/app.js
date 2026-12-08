@@ -507,6 +507,7 @@ function render() {
   updateDateHint();
   if(tab==='new')initPdfLineLimits();
   applyScript();watchScript();
+  alignJournalRules(view);
   if(tab==='preview')setupSheetZoom();
   if (tab === 'new' && !editingEntryId) window.setTimeout(() => document.querySelector('#entryForm [name="work"]')?.focus(), 40);
 }
@@ -929,12 +930,13 @@ async function exportDiaryPdf(project,journal,scope,mode,explicitRange=null) {
  applyScript(stage);
  const sheet=stage.firstElementChild;sheet.style.margin='0';
  await document.fonts?.ready;
+ alignJournalRules(stage);
  await Promise.all(Array.from(sheet.querySelectorAll('img')).map(img=>img.decode?.().catch(()=>{})||Promise.resolve()));
  const canvas=await window.html2canvas(sheet,{scale:2,backgroundColor:'#ffffff',logging:false,windowWidth:1400});
  const height=canvas.height*281.6/canvas.width;
- if(height>178)throw new Error((pages[i]?'List '+pages[i].number:'Naslovna strana')+' je predugačak za A4. Koristite štampu ili skratite sadržaj.');
+ const scale=Math.min(1,177/height);
  if(i)pdf.addPage('a4','landscape');
- pdf.addImage(canvas,'PNG',7.7,25,281.6,height,undefined,'FAST');canvas.width=canvas.height=1;
+ pdf.addImage(canvas,'PNG',7.7+281.6*(1-scale)/2,25,281.6*scale,height*scale,undefined,'FAST');canvas.width=canvas.height=1;
  }
  const safe=v=>String(v||'').replace(/[^\p{L}\p{N}-]+/gu,'_').slice(0,65);
  const filename='Gradjevinski_dnevnik_'+safe(project.name)+'_'+safe(journal.title)+'_'+entries[0].number+'-'+entries.at(-1).number+'.pdf';
@@ -951,7 +953,7 @@ function setupSheetZoom(){
  let zoom=1,fit=1,pinch=null;
  const apply=()=>{const scale=fit*zoom;sheet.style.transform='scale('+scale+')';space.style.width=(sheet.offsetWidth*scale)+'px';space.style.height=(sheet.offsetHeight*scale)+'px';};
  const mobile=matchMedia('(max-width: 820px), (orientation: landscape) and (max-height: 600px) and (pointer: coarse)');
- const resize=()=>{fit=mobile.matches?Math.min(1,viewport.clientWidth/sheet.offsetWidth):1;if(!mobile.matches)zoom=1;apply();};
+ const resize=()=>{alignJournalRules(viewport);fit=mobile.matches?Math.min(1,viewport.clientWidth/sheet.offsetWidth):1;if(!mobile.matches)zoom=1;apply();};
  const observer=new ResizeObserver(resize);observer.observe(viewport);observer.observe(sheet);
  const toolbar=document.querySelector('.sheet-zoom-toolbar');
  toolbar.addEventListener('click',e=>{const mode=e.target.closest('[data-zoom]')?.dataset.zoom;if(!mode)return;zoom=mode==='fit'?1:Math.max(1,Math.min(5,zoom*(mode==='in'?1.3:1/1.3)));apply();if(mode==='fit'){viewport.scrollLeft=0;viewport.scrollTop=0;}});
@@ -1002,6 +1004,23 @@ function journalCover(project,journal){
  const field=(label,value)=>`<div class="cover-field"><b>${esc(label)}</b><span>${esc(value||'')}</span></div>`;
  const sketch=`<svg class="cover-sketch" viewBox="0 0 320 132" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="#999" stroke-width=".65" aria-hidden="true"><g opacity=".8"><path d="M4 101L104 125 242 95 315 119M4 109l96 20 142-30M8 75l89 22 135-38-89-22zM8 75v28m89-6v27m135-65v36M8 49l89 22 135-38-89-22zM8 49v26m89-4v26m135-64v26M8 46l89 22 135-38M23 39v61m23-55v62m25-55v62m26-61v71m28-81v72m27-80v73m27-80v73m27-81v75m26-81v76M13 54l83 21 135-38M13 79l83 21 135-38M18 37v-9m27 14V30m26 19V37m26 18V43m28 3V34m27 5V27m27 5V20m27 5V13"/><path d="M115 116V8l-5-7-5 7v111M105 8h10m-10 9 10 10-10 10 10 10-10 10 10 10-10 10 10 10-10 10 10 10M51 22L110 1 264 25 51 25zM51 25l12-6 12 6 12-6 12 6 12-6 12 6 12-6 12 6 12-6 12 6 12-6 12 6 12-6 12 6 12-6 12 6 12-6 12 6M235 25v21m-3 0q0 6 5 3v-3"/><ellipse cx="54" cy="111" rx="12" ry="15"/><ellipse cx="54" cy="111" rx="9" ry="12"/><path d="M50 96L25 89Q12 90 12 104t13 16l27 6M60 96l22 5"/><ellipse cx="82" cy="117" rx="10" ry="13"/><ellipse cx="82" cy="117" rx="7" ry="10"/><path d="M79 104l-15-5M79 130l-14-5M0 127l25-4m73 5 34-7m15 5 42-10m15 8 40-12"/></g></svg>`;
  return `<article class="journal-sheet original-sheet diary-cover"><div class="cover-frame"><div class="cover-top">${sketch}<img class="cover-brand" src="./smart-dnevnik-logo.png" alt="Smart Dnevnik"><div class="cover-top-rule"></div></div><div class="cover-heading"><h1>GRAĐEVINSKI DNEVNIK</h1><div><i>${esc(journal.trade||journal.title||'')}</i></div></div><div class="cover-grid">${field('Izvođač',journal.contractor||company?.name)}${field('Investitor',journal.investorName??investor?.name??project.investor)}${field('Odgovorni izvođač',journal.responsible)}${field('Nadzorni organ',journal.supervision)}${field('Objekat',project.name)}${field('Mesto',project.location)}${field('Početak radova','')}${field('Završetak radova','')}</div><div class="cover-bottom-rule"></div></div></article>`;
+}
+// Keep the writing rules aligned with the actual text line boxes, including legacy long sheets.
+function journalRuleCount(height,lineHeight){
+ return Number.isFinite(height)&&Number.isFinite(lineHeight)&&lineHeight>0?Math.max(19,Math.ceil((height-1)/lineHeight)):19;
+}
+function alignJournalRules(root=document){
+ for(const body of root.querySelectorAll('.original-sheet .original-body')){
+  const rules=body.querySelector('.journal-rules');
+  if(!rules)continue;
+  const lineHeight=parseFloat(getComputedStyle(body.querySelector('.original-work')).lineHeight);
+  const count=journalRuleCount(body.offsetHeight,lineHeight);
+  if(rules.childElementCount!==count){
+   const fragment=document.createDocumentFragment();
+   for(let i=0;i<count;i++){const rule=document.createElement('div');rule.className='journal-rule';fragment.append(rule);}
+   rules.replaceChildren(fragment);
+  }
+ }
 }
 function journalSheet(project,journal,entry) {
  const investor=projectInvestor(project),company=projectCompany(project);
@@ -1085,8 +1104,10 @@ function pdfTextLines(value,field){
  const body=document.createElement('div');body.className='original-body';body.style.minHeight='0';body.style.alignItems='start';
  const work=document.createElement('div'),remarks=document.createElement('div');work.className='original-work';remarks.className='original-remarks';
  const cell=field==='remarks'?remarks:work;cell.textContent=(state.settings.cyrillic?displayCyrillic(value):String(value))+(String(value).endsWith('\n')?'\u200b':'');
- body.append(work,remarks);sheet.append(body);document.body.append(sheet);
- const lines=Math.ceil((cell.getBoundingClientRect().height-.05)/parseFloat(getComputedStyle(cell).lineHeight));sheet.remove();return lines;
+ const frame=document.createElement('div');frame.className='original-frame';
+ body.append(work,remarks);frame.append(body);sheet.append(frame);document.body.append(sheet);
+ const lineHeight=parseFloat(getComputedStyle(cell).lineHeight);
+ const lines=Math.max(0,Math.ceil((cell.getBoundingClientRect().height-.5)/lineHeight));sheet.remove();return lines;
 }
 const pdfAccepted=new WeakMap();
 function pdfLineStatus(field, rejected=false){
@@ -1853,6 +1874,7 @@ function preparePhysicalPrint(){
   const clone=sheet.cloneNode(true);
   clone.style.cssText='position:absolute;top:0;left:0;width:281.6mm;max-width:none;margin:0;transform:none;transform-origin:top left;';
   page.append(clone);root.append(page);
+  alignJournalRules(page);
   const pxPerMm=clone.offsetWidth/281.6;
   const height=Math.max(clone.offsetHeight,clone.scrollHeight);
   const scale=Math.min(1,177*pxPerMm/Math.max(1,height));
