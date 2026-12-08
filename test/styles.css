@@ -669,3 +669,10 @@ label { color: #52525b; font-size: .82rem; font-weight: 620; }
 .original-body{--journal-row-height:5mm;line-height:var(--journal-row-height);min-height:calc(19 * var(--journal-row-height));align-items:stretch}
 .original-work,.original-remarks{font-family:inherit;font-size:inherit;line-height:var(--journal-row-height);padding-block:0;white-space:pre-wrap;overflow-wrap:anywhere}
 .journal-rule{height:var(--journal-row-height);flex:0 0 var(--journal-row-height);box-sizing:border-box}
+
+/* WebKit can round fractional millimetre line boxes differently from flex rows.
+   Use an identical whole-pixel pitch for text and absolute rule positions. */
+.original-sheet .original-body{--journal-row-height:19px;line-height:19px;min-height:361px;-webkit-text-size-adjust:none;text-size-adjust:none}
+.original-sheet .original-work,.original-sheet .original-remarks{line-height:19px!important;font-size:13.333333px!important;padding-top:0;padding-bottom:0;-webkit-text-size-adjust:none;text-size-adjust:none}
+.original-sheet .journal-rules{position:absolute;display:block;inset:0;pointer-events:none}
+.original-sheet .journal-rule{position:absolute;left:0;right:0;height:19px;min-height:19px;max-height:19px;box-sizing:border-box;border-bottom:1px solid #777}

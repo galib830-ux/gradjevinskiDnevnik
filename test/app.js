@@ -1013,19 +1013,22 @@ function alignJournalRules(root=document){
  for(const body of root.querySelectorAll('.original-sheet .original-body')){
   const rules=body.querySelector('.journal-rules');
   if(!rules)continue;
-  const lineHeight=parseFloat(getComputedStyle(body.querySelector('.original-work')).lineHeight);
+  const lineHeight=19;
   const count=journalRuleCount(body.offsetHeight,lineHeight);
-  if(rules.childElementCount!==count){
+  if(rules.childElementCount!==count||rules.dataset.pitch!=='19'){
    const fragment=document.createDocumentFragment();
-   for(let i=0;i<count;i++){const rule=document.createElement('div');rule.className='journal-rule';fragment.append(rule);}
-   rules.replaceChildren(fragment);
+   for(let i=0;i<count;i++){
+    const rule=document.createElement('div');rule.className='journal-rule';
+    rule.style.top=(i*lineHeight)+'px';fragment.append(rule);
+   }
+   rules.replaceChildren(fragment);rules.dataset.pitch='19';
   }
  }
 }
 function journalSheet(project,journal,entry) {
  const investor=projectInvestor(project),company=projectCompany(project);
  const blank=v=>esc(v??'');
- const rules=Array.from({length:19},()=>'<div class="journal-rule"></div>').join('');
+ const rules=Array.from({length:19},(_,i)=>'<div class="journal-rule" style="top:'+(i*19)+'px"></div>').join('');
  return `<article class="journal-sheet original-sheet${state.settings.monochrome?' monochrome-sheet':''}">
  <div class="original-frame">
  <div class="original-top"><div class="original-ident"><div>Izvođač: <u>${blank(journal.contractor||company?.name)}</u></div><div>Objekat: <u>${blank(project.name)}</u></div><div>Mesto: <u>${blank(project.location)}</u></div></div>
