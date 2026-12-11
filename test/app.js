@@ -504,11 +504,12 @@ function render() {
   else if (tab === 'preview') view.innerHTML = renderSingleEntry(project,journal);
   else if (tab === 'print') view.innerHTML = renderPrint(project, journal);
   else if (tab === 'backup') view.innerHTML = renderBackup();
+  else if (tab === 'copies') view.innerHTML = renderCopies();
   else if (tab === 'settings') view.innerHTML = renderSettings();
   else if(tab==='help') view.innerHTML=renderHelp();
   else if(tab==='trash') view.innerHTML=renderTrash();
   else if(tab==='admin'){view.innerHTML=homeBackButton()+'<div id="adminPageHost"></div>';if(window.SmartCloud.profile?.is_admin)void window.smartShowAdmin?.($('adminPageHost'));else $('adminPageHost').textContent='Nemate pristup administraciji.';}
-  if(['master','companies','investors','projects','settings','help','trash'].includes(tab))view.insertAdjacentHTML('afterbegin',homeBackButton());
+  if(['master','companies','investors','projects','settings','help','trash','copies'].includes(tab))view.insertAdjacentHTML('afterbegin',homeBackButton());
   if ($('journalForm')?.elements.companyName) updateUnifiedChoices($('journalForm'), '');
   updateDateHint();
   if(tab==='new')initPdfLineLimits();
@@ -541,7 +542,7 @@ function renderNavigation(){
  const name=window.SmartCloud.displayName||'Korisnik';
  const initials=String(name).trim().split(/\s+/).slice(0,2).map(x=>x[0]?.toUpperCase()||'').join('')||'K';
  const item=(key,label,icon)=>'<button type="button" data-go="'+key+'" class="'+(activeTab===key?'active':'')+'"'+(activeTab===key?' aria-current="page"':'')+'>'+navIcon(icon||key)+'<span>'+label+'</span></button>';
- $('primaryNav').innerHTML='<button type="button" data-act="quickNewJournal" class="nav-new">'+pageIcon('plus')+'<span>Novi dnevnik</span></button><div class="nav-section-label">Radni prostor</div>'+item('dashboard','Radna površina')+item('journals','Moji dnevnici')+item('backup','Arhiva','archive')+item('master','Matični podaci','database')+'<div class="nav-section-label nav-management">Upravljanje</div>'+item('settings','Podešavanja')+(admin?item('admin','Upravljanje korisnicima','investors'):'')+'<div class="nav-footer"><div class="nav-profile"><span class="nav-avatar" aria-hidden="true">'+esc(initials)+'</span><span class="nav-profile-name"><strong>'+esc(name)+'</strong><small>'+(admin?'Administrator':'Korisnik')+'</small></span></div><button type="button" data-account="accountLogout">'+navIcon('logout')+'<span>Odjavi se</span></button></div>';
+ $('primaryNav').innerHTML='<button type="button" data-act="quickNewJournal" class="nav-new">'+pageIcon('plus')+'<span>Novi dnevnik</span></button><div class="nav-section-label">Radni prostor</div>'+item('dashboard','Radna površina')+item('journals','Moji dnevnici')+item('backup','Arhiva','archive')+item('copies','Rezervne kopije','database')+item('master','Matični podaci','database')+'<div class="nav-section-label nav-management">Upravljanje</div>'+item('settings','Podešavanja')+(admin?item('admin','Upravljanje korisnicima','investors'):'')+'<div class="nav-footer"><div class="nav-profile"><span class="nav-avatar" aria-hidden="true">'+esc(initials)+'</span><span class="nav-profile-name"><strong>'+esc(name)+'</strong><small>'+(admin?'Administrator':'Korisnik')+'</small></span></div><button type="button" data-account="accountLogout">'+navIcon('logout')+'<span>Odjavi se</span></button></div>';
 }
 function renderMasterData() {
   return '<section class="panel"><div class="page-heading"><div><h1>Matični podaci</h1><p class="muted">Izvođači, investitori i objekti na jednom mestu.</p></div></div><div class="master-data-grid">' +
@@ -550,7 +551,7 @@ function renderMasterData() {
 
 function renderContextBar() {
   const bar = $('projectBar');
-  if (['dashboard', 'master', 'companies', 'investors', 'projects', 'journals', 'backup', 'settings','help','trash','entries','preview','admin'].includes(tab)) {
+  if (['dashboard', 'master', 'companies', 'investors', 'projects', 'journals', 'backup', 'settings','help','trash','entries','preview','admin','copies'].includes(tab)) {
     bar.innerHTML = '';
     return;
   }
@@ -722,7 +723,7 @@ function renderSettings(){
  profile: ['Moj profil','Lični podaci i lozinka',`<p><strong>${esc(window.SmartCloud.displayName)}</strong></p><p class="muted">${esc(window.SmartCloud.email||'')}</p><div class="settings-account-actions"><button type="button" data-account="accountProfile">Izmeni ime i prezime</button><button type="button" data-account="accountPassword">Promeni lozinku</button></div>`],
  diary: ['Podešavanja dnevnika','Radni dani i automatski prenos podataka',toggle('skipSaturday','Preskači subotu','Automatski predloženi datumi novih listova.')+toggle('skipSunday','Preskači nedelju','Datum uvek možete ručno promeniti.')+toggle('copyHours','Prenosi radno vreme','Preuzmi smene sa prethodnog lista; inače koristi 08:00–16:00 za prvu smenu.')+toggle('copyStaff','Prenosi broj radnika','Preuzmi radnike i mehanizaciju sa prethodnog lista.')],
  pdf: ['PDF i štampanje','Naslovna strana i boja obrasca',toggle('cover','Naslovna strana celog dnevnika','Samo pri izvozu ili štampi celog dnevnika.')+toggle('monochrome','Crno-bela štampa','Ukloni žutu pozadinu iz tabele radnika.')+'<p class="muted">Za štampanje bez datuma i naziva pregledača isključite Headers and footers u prozoru za štampu.</p>'],
- sync: ['Podaci i sinhronizacija','Status čuvanja i rezervne kopije',`<p id="settingsSyncStatus">${window.SmartCloud.isSynced?'Sve izmene sačuvane u bazi.':'Proverite indikator čuvanja.'}</p><p id="settingsLastSync" class="muted">Poslednja potvrđena sinhronizacija: ${esc(window.SmartCloud.lastSync||'—')}</p><div class="actions"><button type="button" data-act="exportData">Preuzmi rezervnu kopiju</button><button type="button" data-go="backup">Arhiva i rezervne kopije</button>${window.SmartCloud.profile?.is_admin?'<button type="button" data-account="legacyImport">Prenesi stare lokalne podatke</button>':''}</div>`],
+ sync: ['Podaci i sinhronizacija','Status čuvanja i rezervne kopije',`<p id="settingsSyncStatus">${window.SmartCloud.isSynced?'Sve izmene sačuvane u bazi.':'Proverite indikator čuvanja.'}</p><p id="settingsLastSync" class="muted">Poslednja potvrđena sinhronizacija: ${esc(window.SmartCloud.lastSync||'—')}</p><div class="actions"><button type="button" data-act="exportData">Preuzmi rezervnu kopiju</button><button type="button" data-go="copies">Rezervne kopije</button>${window.SmartCloud.profile?.is_admin?'<button type="button" data-account="legacyImport">Prenesi stare lokalne podatke</button>':''}</div>`],
  support: ['Pomoć i podrška','Tutorijal, uputstva i novosti','<div class="actions"><button type="button" data-go="help">Centar za pomoć</button><button type="button" data-act="startTutorial">Započni tutorijal</button><button type="button" data-act="showNews">Šta je novo?</button></div>'],
  appearance: ['Izgled','Prikaz aplikacije',toggle('darkMode','Tamni režim','Menja izgled aplikacije, ne PDF obrasca.')+toggle('cyrillic','Ćirilica','Prikaži aplikaciju i PDF na ćirilici. Isključeno: latinica. Uneti podaci ostaju u originalu.')],
  };
@@ -938,45 +939,135 @@ function pdfButtons(scope, enabled) {
 function savePdfFile(file) {
  const url=URL.createObjectURL(file);const a=document.createElement('a');a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
-function showPdfShare(file,mode) {
- preparedPdf=file;
- document.getElementById('pdfShareReady')?.remove();
- const panel=document.createElement('section');panel.id='pdfShareReady';panel.className='panel no-print';
- panel.innerHTML='<p><strong>PDF je pripremljen.</strong> '+(mode==='email'?'Izaberite aplikaciju za e-mail u meniju za deljenje. Na računaru možete preuzeti dokument i ručno ga priložiti.':'Izaberite aplikaciju za deljenje dokumenta.')+'</p><div class="actions"><button type="button" class="primary" data-act="shareReadyPdf">Otvori meni za deljenje</button><button type="button" data-act="downloadReadyPdf">Preuzmi PDF</button>'+(mode==='email'?'<button type="button" data-act="openPdfMail">Otvori e-mail bez priloga</button>':'')+'</div>';
- (document.querySelector('.print-controls')||document.querySelector('#view .panel'))?.prepend(panel);
- if(!navigator.canShare?.({files:[file]}))panel.querySelector('[data-act="shareReadyPdf"]').disabled=true;
- panel.scrollIntoView({block:'nearest'});
+
+function renderCopies(){
+ const all=allJournals(),active=all.filter(x=>x.journal.status!=='finished').length;
+ return '<section class="panel copies-page"><div class="setting-page-heading"><h1>Rezervne kopije</h1><p class="muted">Preuzmite i sačuvajte svoju dokumentaciju.</p></div><article class="copy-card"><div class="copy-heading"><span class="copy-icon">'+dashIcon('archive')+'</span><div><h2>Kompletna PDF arhiva</h2><p class="muted">Izvođač → Investitor → Objekat → PDF dnevnik</p></div></div><div class="copy-options"><label><input id="zipActive" type="checkbox" checked> Aktivni dnevnici ('+active+')</label><label><input id="zipArchived" type="checkbox" checked> Arhivirani dnevnici ('+(all.length-active)+')</label><label><input id="zipCover" type="checkbox" checked> Naslovne strane</label></div><p class="muted">ZIP sadrži i kompletnu JSON kopiju naloga. Prazan dnevnik dobija naslovnu stranu. Za velike arhive preporučujemo računar.</p><button type="button" class="primary" data-act="exportZip">'+pageIcon('download')+' Preuzmi ZIP arhivu</button></article><article class="copy-card"><div class="copy-heading"><span class="copy-icon">'+navIcon('database')+'</span><div><h2>Rezervna kopija podataka</h2><p class="muted">JSON za ponovno učitavanje i uređivanje u aplikaciji.</p></div></div><button type="button" data-act="exportData">'+pageIcon('download')+' Preuzmi JSON kopiju</button><button type="button" data-act="chooseImport">Uvezi JSON kopiju</button><input id="importFile" type="file" accept=".json,application/json" hidden></article><p class="muted">Kopije čuvajte na sigurnom mestu. PDF i ZIP nisu zaštićeni lozinkom.</p></section>';
 }
-async function exportDiaryPdf(project,journal,scope,mode,explicitRange=null) {
+function archiveName(value,fallback='Bez naziva'){
+ let s=String(value||fallback).normalize('NFC').replace(/[<>:"/\\|?*\x00-\x1f\x7f]/g,'_').trim().replace(/[. ]+$/g,'').slice(0,85).replace(/[. ]+$/g,'');
+ if(!s||s==='.'||s==='..')s=fallback;
+ if(/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(s))s='_'+s;
+ return s;
+}
+function archivePaths(rows){
+ const parents=new Map();
+ function allocate(parent,id,label,ext=''){
+  if(!parents.has(parent))parents.set(parent,{ids:new Map(),used:new Set()});
+  const group=parents.get(parent);
+  if(group.ids.has(id))return group.ids.get(id);
+  let base=archiveName(label),name=base+ext,n=2;
+  while(group.used.has(name.toLocaleLowerCase('sr-Latn')))name=base+' ('+n+++')'+ext;
+  group.ids.set(id,name);group.used.add(name.toLocaleLowerCase('sr-Latn'));return name;
+ }
+ return rows.map(r=>{
+  const company=allocate('', 'c:'+r.companyId,r.companyName);
+  const investor=company+'/'+allocate(company,'i:'+r.investorId,r.investorName);
+  const project=investor+'/'+allocate(investor,'p:'+r.project.id,r.project.name);
+  return {...r,path:project+'/'+allocate(project,'j:'+r.journal.id,r.journal.title,'.pdf')};
+ });
+}
+function exportYield(){return new Promise(resolve=>setTimeout(resolve,0));}
+function exportProgress(kind,title,subtitle,total=0){
+ document.getElementById('exportProgressDialog')?.remove();
+ const d=document.createElement('dialog');d.id='exportProgressDialog';d.className='export-progress no-print '+(kind==='zip'?'export-advanced':'export-small');
+ let cancelled=false,running=true;
+ const steps=['Prikupljanje podataka','Organizovanje fascikli','Generisanje PDF dnevnika','Pakovanje ZIP arhive','Priprema za preuzimanje'];
+ d.innerHTML='<div class="export-head"><div class="export-symbol">'+dashIcon(kind==='zip'?'archive':'file')+'</div><div><h2 id="exportTitle">'+esc(title)+'</h2><p class="muted" id="exportSubtitle">'+esc(subtitle)+'</p></div></div><div class="export-meter"><span id="exportPhase">Priprema podataka…</span><strong id="exportPercent">0%</strong></div><progress max="100" value="0" aria-label="Napredak izvoza"></progress>'+(kind==='zip'?'<div class="export-counters"><div><small>Dnevnici</small><strong id="exportJournals">0 / '+total+'</strong></div><div><small>PDF stranice</small><strong id="exportPages">0 / 0</strong></div></div><div class="export-steps">'+steps.map((x,i)=>'<div data-step="'+i+'"><span class="export-step-icon">○</span><span>'+x+'</span></div>').join('')+'</div>':'<p id="exportPages" class="export-counter">Priprema listova…</p>')+'<p class="export-current muted" id="exportCurrent"></p><p class="export-error" role="alert" hidden></p><div class="export-actions"><button type="button" id="exportCancel">Otkaži postupak</button></div><small class="export-note">Ne zatvarajte aplikaciju tokom pripreme.</small>';
+ document.body.append(d);d.showModal();
+ const cancel=()=>{if(running){cancelled=true;d.querySelector('#exportCancel').disabled=true;d.querySelector('#exportCancel').textContent='Otkazivanje…';}else d.close();};
+ d.querySelector('#exportCancel').onclick=cancel;d.addEventListener('cancel',e=>{e.preventDefault();cancel();});
+ d.addEventListener('close',()=>{cancelled=true;d.remove();},{once:true});
+ const check=()=>{if(cancelled)throw new DOMException('Izvoz je otkazan.','AbortError');};
+ const update=({percent=0,phase='',pages='',journals='',current='',step=-1}={})=>{
+  check();const pct=Math.max(0,Math.min(100,Math.floor(percent)));
+  d.querySelector('progress').value=pct;d.querySelector('#exportPercent').textContent=pct+'%';d.querySelector('#exportPhase').textContent=phase;
+  if(pages)d.querySelector('#exportPages').textContent=pages;
+  if(journals&&kind==='zip')d.querySelector('#exportJournals').textContent=journals;
+  d.querySelector('#exportCurrent').textContent=current;
+  d.querySelectorAll('[data-step]').forEach(e=>{const i=Number(e.dataset.step);e.dataset.status=i<step?'done':i===step?'working':'pending';e.querySelector('.export-step-icon').textContent=i<step?'✓':i===step?'◉':'○';});
+ };
+ const ready=(file,description,mode='download')=>{
+  check();update({percent:100,phase:'Spremno',step:5});running=false;
+  d.querySelector('#exportTitle').textContent=kind==='zip'?'Rezervna kopija je spremna':'PDF je spreman';
+  d.querySelector('#exportSubtitle').textContent=description;
+  d.querySelector('.export-symbol').innerHTML='<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="m7 12 3 3 7-7"/></svg>';d.classList.add('export-ready');
+  d.querySelector('#exportCurrent').textContent=file.name;
+  d.querySelector('.export-note').textContent=kind==='zip'?'PDF dokumenti i JSON kopija su spremni za čuvanje.':mode==='email'?'Na telefonu izaberite e-mail aplikaciju. Na računaru preuzmite i ručno priložite PDF.':'Dokument je spreman za preuzimanje ili deljenje.';
+  const actions=d.querySelector('.export-actions');actions.replaceChildren();
+  const add=(label,fn,primary=false)=>{const b=document.createElement('button');b.type='button';b.textContent=label;if(primary)b.className='primary';b.onclick=fn;actions.append(b);};
+  let shareable=false;try{shareable=!!navigator.canShare?.({files:[file]});}catch{}
+  if(mode!=='download'&&shareable)add(mode==='email'?'Pošalji e-mailom':'Podeli PDF',()=>{navigator.share({files:[file]}).catch(e=>{if(e.name!=='AbortError'){const msg=d.querySelector('.export-error');msg.hidden=false;msg.textContent='Deljenje nije uspelo. Preuzmite PDF.';}});},true);
+  add(kind==='zip'?'Preuzmi ZIP arhivu':'Preuzmi PDF',()=>savePdfFile(file),mode==='download'||!shareable);
+  if(mode==='email'&&!shareable)add('Otvori e-mail bez priloga',()=>{location.href='mailto:?subject='+encodeURIComponent(file.name);});
+  add('Zatvori',()=>d.close());
+ };
+ const fail=e=>{running=false;if(e.name==='AbortError'){d.close();return;}const msg=d.querySelector('.export-error');msg.hidden=false;msg.textContent='Izvoz nije završen: '+e.message;d.querySelector('#exportPhase').textContent='Izvoz prekinut';d.querySelector('#exportCancel').disabled=false;d.querySelector('#exportCancel').textContent='Zatvori';d.querySelector('.export-note').textContent='Originalni dnevnici nisu promenjeni.';};
+ return {check,update,ready,fail};
+}
+async function buildDiaryPdf(project,journal,entries,cover,onPage,check){
+ const stage=document.createElement('div');stage.style.cssText='position:fixed;left:-12000px;top:0;width:1123px;background:white;pointer-events:none;';document.body.append(stage);
+ try{
+ const pdf=new window.jspdf.jsPDF({orientation:'landscape',unit:'mm',format:'a4',compress:true});
+ const pages=cover?[null,...entries]:entries;
+ if(!pages.length)throw Error('Dnevnik nema listove.');
+ for(let i=0;i<pages.length;i++){
+  check();stage.innerHTML=pages[i]?journalSheet(project,journal,pages[i]):journalCover(project,journal);
+  applyScript(stage);const sheet=stage.firstElementChild;sheet.style.margin='0';
+  await document.fonts?.ready;alignJournalRules(stage);
+  await Promise.all(Array.from(sheet.querySelectorAll('img')).map(img=>img.decode?.().catch(()=>{})||Promise.resolve()));
+  const canvas=await window.html2canvas(sheet,{scale:2,backgroundColor:'#ffffff',logging:false,windowWidth:1400});
+  try{check();const height=canvas.height*281.6/canvas.width,scale=Math.min(1,177/height);if(i)pdf.addPage('a4','landscape');pdf.addImage(canvas,'PNG',7.7+281.6*(1-scale)/2,25,281.6*scale,height*scale,undefined,'FAST');}finally{canvas.width=canvas.height=1;}
+  onPage(i+1,pages.length);await exportYield();
+ }
+ check();return pdf.output('blob');
+ }finally{stage.remove();}
+}
+async function exportDiaryPdf(project,journal,scope,mode,explicitRange=null){
  if(pdfBusy||!journal)return;
  const range=scope==='range'?(explicitRange||rangeValues()):null;if(scope==='range'&&!range)return;
  const entries=orderedEntries(journal).filter(e=>!range||(e.number>=range.from&&e.number<=range.to));if(!entries.length)return;
- if(!window.html2canvas||!window.jspdf?.jsPDF){setStatus('PDF biblioteka nije učitana. Osvežite aplikaciju ili koristite štampu.');return;}
+ if(!window.html2canvas||!window.jspdf?.jsPDF){alert('PDF biblioteka nije učitana. Osvežite aplikaciju.');return;}
  pdfBusy=true;preparedPdf=null;
- const stage=document.createElement('div');stage.style.cssText='position:fixed;left:-12000px;top:0;width:1123px;background:white;pointer-events:none;';document.body.append(stage);
- try {
- const pdf=new window.jspdf.jsPDF({orientation:'landscape',unit:'mm',format:'a4',compress:true});
- const pages=(scope==='all'&&state.settings.cover?[null,...entries]:entries);
- for(let i=0;i<pages.length;i++){
- setStatus('Priprema PDF-a: '+(i+1)+' / '+pages.length);
- stage.innerHTML=pages[i] ? journalSheet(project,journal,pages[i]) : journalCover(project,journal);
- applyScript(stage);
- const sheet=stage.firstElementChild;sheet.style.margin='0';
- await document.fonts?.ready;
- alignJournalRules(stage);
- await Promise.all(Array.from(sheet.querySelectorAll('img')).map(img=>img.decode?.().catch(()=>{})||Promise.resolve()));
- const canvas=await window.html2canvas(sheet,{scale:2,backgroundColor:'#ffffff',logging:false,windowWidth:1400});
- const height=canvas.height*281.6/canvas.width;
- const scale=Math.min(1,177/height);
- if(i)pdf.addPage('a4','landscape');
- pdf.addImage(canvas,'PNG',7.7+281.6*(1-scale)/2,25,281.6*scale,height*scale,undefined,'FAST');canvas.width=canvas.height=1;
+ const cover=scope==='all'&&state.settings.cover,total=entries.length+(cover?1:0);
+ let progress;
+ try{
+ progress=exportProgress('pdf','Priprema PDF dokumenta',journal.title);
+ progress.update({percent:0,phase:'Generisanje stranica…',pages:'Obrađeno 0 od '+total+' stranica'});await exportYield();
+ const blob=await buildDiaryPdf(project,journal,entries,cover,(n,t)=>progress.update({percent:95*n/t,phase:n===t?'Formiranje PDF-a…':'Generisanje stranica…',pages:'Obrađeno '+n+' od '+t+' stranica'}),progress.check);
+ const filename=archiveName(project.name)+' - '+archiveName(journal.title)+' - '+entries[0].number+'-'+entries.at(-1).number+'.pdf';
+ const file=new File([blob],filename,{type:'application/pdf'});
+ progress.ready(file,entries.length+' listova'+(cover?' + naslovna strana':''),mode);
+ }catch(e){if(progress)progress.fail(e);else alert(e.message);}finally{pdfBusy=false;}
+}
+async function exportZipArchive(){
+ if(pdfBusy)return;
+ if(!window.JSZip||!window.html2canvas||!window.jspdf?.jsPDF){alert('Biblioteke za izvoz nisu učitane. Osvežite aplikaciju.');return;}
+ const active=$('zipActive')?.checked,archived=$('zipArchived')?.checked,includeCover=$('zipCover')?.checked;
+ const rows=allJournals().filter(({journal})=>journal.status==='finished'?archived:active).map(({project,journal})=>({project,journal,companyId:project.companyId||'none',companyName:projectCompany(project)?.name||journal.contractor||'Bez izvođača',investorId:project.investorId||'name:'+dashInvestor(project,journal),investorName:projectInvestor(project)?.name||project.investor||dashInvestor(project,journal)}));
+ if(!rows.length){alert('Nema dnevnika za izabrane opcije.');return;}
+ pdfBusy=true;let progress;
+ try{
+ const snapshot=JSON.stringify({...state,exportedAt:new Date().toISOString()},null,2);
+ progress=exportProgress('zip','Kreiranje rezervne kopije','Kompletna PDF arhiva',rows.length);
+ progress.update({percent:0,phase:'Prikupljanje podataka…',step:0});await exportYield();
+ const selected=archivePaths(rows).map(r=>({...r,entries:orderedEntries(r.journal),cover:includeCover||!r.journal.entries.length}));
+ selected.sort((a,b)=>a.path.localeCompare(b.path,'sr-Latn'));
+ const total=selected.reduce((n,r)=>n+r.entries.length+(r.cover?1:0),0),listCount=selected.reduce((n,r)=>n+r.entries.length,0);
+ progress.update({percent:2,phase:'Organizovanje fascikli…',pages:'0 / '+total,step:1});await exportYield();
+ const zip=new window.JSZip();zip.file('Rezervna kopija podataka.json',snapshot);
+ let done=0,completed=0;
+ for(const r of selected){
+  progress.check();const current=r.investorName+' · '+r.journal.title;
+  progress.update({percent:5+80*done/total,phase:'Generisanje PDF dnevnika…',pages:done+' / '+total,journals:completed+' / '+selected.length,current,step:2});await exportYield();
+  const blob=await buildDiaryPdf(r.project,r.journal,r.entries,r.cover,()=>{done++;progress.update({percent:5+80*done/total,phase:'Generisanje PDF dnevnika…',pages:done+' / '+total,journals:completed+' / '+selected.length,current,step:2});},progress.check);
+  zip.file(r.path,await blob.arrayBuffer(),{compression:'STORE'});completed++;
  }
- const safe=v=>String(v||'').replace(/[^\p{L}\p{N}-]+/gu,'_').slice(0,65);
- const filename='Gradjevinski_dnevnik_'+safe(project.name)+'_'+safe(journal.title)+'_'+entries[0].number+'-'+entries.at(-1).number+'.pdf';
- const file=new File([pdf.output('blob')],filename,{type:'application/pdf'});
- if(mode==='download')savePdfFile(file);else showPdfShare(file,mode);
- setStatus('PDF je pripremljen.');
- }catch(e){setStatus('PDF nije napravljen: '+e.message);}finally{stage.remove();pdfBusy=false;}
+ progress.update({percent:85,phase:'Pakovanje ZIP arhive…',pages:done+' / '+total,journals:completed+' / '+selected.length,step:3});await exportYield();
+ const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:3},streamFiles:true},m=>progress.update({percent:85+14*m.percent/100,phase:'Pakovanje ZIP arhive…',step:3}));
+ progress.check();progress.update({percent:99,phase:'Priprema za preuzimanje…',step:4});await exportYield();
+ progress.ready(new File([blob],'Smart Dnevnik - '+today()+'.zip',{type:'application/zip'}),selected.length+' dnevnika · '+listCount+' listova · '+(blob.size/1048576).toFixed(1)+' MB');
+ }catch(e){if(progress)progress.fail(e);else alert(e.message);}finally{pdfBusy=false;}
 }
 let sheetZoomCleanup=null;
 function setupSheetZoom(){
@@ -1355,6 +1446,7 @@ document.addEventListener('click', event => {
   const project = activeProject();
   const journal = activeJournal();
 
+  if(action==='exportZip'){void exportZipArchive();return;}
   if(action==='openSettingsPage'&&tab==='settings'){settingsPage=['profile','diary','pdf','sync','support','appearance'].includes(button.dataset.key)?button.dataset.key:'';render();window.scrollTo({top:0,behavior:'instant'});return;}
   if(action==='toggleSheetFullscreen'){const view=document.querySelector('.sheet-preview-compact');if(view){const on=view.classList.toggle('sheet-fullscreen');view.querySelector('.sheet-fullscreen-top button')?.focus({preventScroll:true});if(!on)view.querySelector('.sheet-preview-actions [data-act="toggleSheetFullscreen"]')?.focus({preventScroll:true});window.dispatchEvent(new Event('resize'));}return;}
   if(action==='supportSubmit'){window.smartSupport?.();return;}
