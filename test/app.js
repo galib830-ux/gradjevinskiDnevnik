@@ -940,9 +940,10 @@ function savePdfFile(file) {
  const url=URL.createObjectURL(file);const a=document.createElement('a');a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
 
+const zipOptions={zipActive:true,zipArchived:true,zipCover:true};
 function renderCopies(){
  const all=allJournals(),active=all.filter(x=>x.journal.status!=='finished').length;
- return '<section class="panel copies-page"><div class="setting-page-heading"><h1>Rezervne kopije</h1><p class="muted">Preuzmite i sačuvajte svoju dokumentaciju.</p></div><article class="copy-card"><div class="copy-heading"><span class="copy-icon">'+dashIcon('archive')+'</span><div><h2>Kompletna PDF arhiva</h2><p class="muted">Izvođač → Investitor → Objekat → PDF dnevnik</p></div></div><div class="copy-options"><label><input id="zipActive" type="checkbox" checked> Aktivni dnevnici ('+active+')</label><label><input id="zipArchived" type="checkbox" checked> Arhivirani dnevnici ('+(all.length-active)+')</label><label><input id="zipCover" type="checkbox" checked> Naslovne strane</label></div><p class="muted">ZIP sadrži i kompletnu JSON kopiju naloga. Prazan dnevnik dobija naslovnu stranu. Za velike arhive preporučujemo računar.</p><button type="button" class="primary" data-act="exportZip">'+pageIcon('download')+' Preuzmi ZIP arhivu</button></article><article class="copy-card"><div class="copy-heading"><span class="copy-icon">'+navIcon('database')+'</span><div><h2>Rezervna kopija podataka</h2><p class="muted">JSON za ponovno učitavanje i uređivanje u aplikaciji.</p></div></div><button type="button" data-act="exportData">'+pageIcon('download')+' Preuzmi JSON kopiju</button><button type="button" data-act="chooseImport">Uvezi JSON kopiju</button><input id="importFile" type="file" accept=".json,application/json" hidden></article><p class="muted">Kopije čuvajte na sigurnom mestu. PDF i ZIP nisu zaštićeni lozinkom.</p></section>';
+ return '<section class="panel copies-page"><div class="setting-page-heading"><h1>Rezervne kopije</h1><p class="muted">Preuzmite i sačuvajte svoju dokumentaciju.</p></div><article class="copy-card"><div class="copy-heading"><span class="copy-icon">'+dashIcon('archive')+'</span><div><h2>Kompletna PDF arhiva</h2><p class="muted">Izvođač → Investitor → Objekat → PDF dnevnik</p></div></div><div class="copy-options"><label><input id="zipActive" type="checkbox" '+(zipOptions.zipActive?'checked':'')+'> Aktivni dnevnici ('+active+')</label><label><input id="zipArchived" type="checkbox" '+(zipOptions.zipArchived?'checked':'')+'> Arhivirani dnevnici ('+(all.length-active)+')</label><label><input id="zipCover" type="checkbox" '+(zipOptions.zipCover?'checked':'')+'> Naslovne strane</label></div><p class="muted">ZIP sadrži i kompletnu JSON kopiju naloga. Prazan dnevnik dobija naslovnu stranu. Za velike arhive preporučujemo računar.</p><button type="button" class="primary" data-act="exportZip">'+pageIcon('download')+' Preuzmi ZIP arhivu</button></article><article class="copy-card"><div class="copy-heading"><span class="copy-icon">'+navIcon('database')+'</span><div><h2>Rezervna kopija podataka</h2><p class="muted">JSON za ponovno učitavanje i uređivanje u aplikaciji.</p></div></div><button type="button" data-act="exportData">'+pageIcon('download')+' Preuzmi JSON kopiju</button><button type="button" data-act="chooseImport">Uvezi JSON kopiju</button><input id="importFile" type="file" accept=".json,application/json" hidden></article><p class="muted">Kopije čuvajte na sigurnom mestu. PDF i ZIP nisu zaštićeni lozinkom.</p></section>';
 }
 function archiveName(value,fallback='Bez naziva'){
  let s=String(value||fallback).normalize('NFC').replace(/[<>:"/\\|?*\x00-\x1f\x7f]/g,'_').trim().replace(/[. ]+$/g,'').slice(0,85).replace(/[. ]+$/g,'');
@@ -997,13 +998,13 @@ function exportProgress(kind,title,subtitle,total=0){
   const actions=d.querySelector('.export-actions');actions.replaceChildren();
   const add=(label,fn,primary=false)=>{const b=document.createElement('button');b.type='button';b.textContent=label;if(primary)b.className='primary';b.onclick=fn;actions.append(b);};
   let shareable=false;try{shareable=!!navigator.canShare?.({files:[file]});}catch{}
-  if(mode!=='download'&&shareable)add(mode==='email'?'Pošalji e-mailom':'Podeli PDF',()=>{navigator.share({files:[file]}).catch(e=>{if(e.name!=='AbortError'){const msg=d.querySelector('.export-error');msg.hidden=false;msg.textContent='Deljenje nije uspelo. Preuzmite PDF.';}});},true);
+  if(kind!=='zip'&&mode!=='download'&&shareable)add(mode==='email'?'Pošalji e-mailom':'Podeli PDF',()=>{navigator.share({files:[file]}).catch(e=>{if(e.name!=='AbortError'){const msg=d.querySelector('.export-error');msg.hidden=false;msg.textContent='Deljenje nije uspelo. Preuzmite PDF.';}});},true);
   add(kind==='zip'?'Preuzmi ZIP arhivu':'Preuzmi PDF',()=>savePdfFile(file),mode==='download'||!shareable);
   if(mode==='email'&&!shareable)add('Otvori e-mail bez priloga',()=>{location.href='mailto:?subject='+encodeURIComponent(file.name);});
   add('Zatvori',()=>d.close());
  };
  const fail=e=>{running=false;if(e.name==='AbortError'){d.close();return;}const msg=d.querySelector('.export-error');msg.hidden=false;msg.textContent='Izvoz nije završen: '+e.message;d.querySelector('#exportPhase').textContent='Izvoz prekinut';d.querySelector('#exportCancel').disabled=false;d.querySelector('#exportCancel').textContent='Zatvori';d.querySelector('.export-note').textContent='Originalni dnevnici nisu promenjeni.';};
- return {check,update,ready,fail};
+ return {check,update,ready,fail,isCancelled:()=>cancelled};
 }
 async function buildDiaryPdf(project,journal,entries,cover,onPage,check){
  const stage=document.createElement('div');stage.style.cssText='position:fixed;left:-12000px;top:0;width:1123px;background:white;pointer-events:none;';document.body.append(stage);
@@ -1064,7 +1065,7 @@ async function exportZipArchive(){
   zip.file(r.path,await blob.arrayBuffer(),{compression:'STORE'});completed++;
  }
  progress.update({percent:85,phase:'Pakovanje ZIP arhive…',pages:done+' / '+total,journals:completed+' / '+selected.length,step:3});await exportYield();
- const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:3},streamFiles:true},m=>progress.update({percent:85+14*m.percent/100,phase:'Pakovanje ZIP arhive…',step:3}));
+ const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:3},streamFiles:true},m=>{if(!progress.isCancelled())progress.update({percent:85+14*m.percent/100,phase:'Pakovanje ZIP arhive…',step:3});});
  progress.check();progress.update({percent:99,phase:'Priprema za preuzimanje…',step:4});await exportYield();
  progress.ready(new File([blob],'Smart Dnevnik - '+today()+'.zip',{type:'application/zip'}),selected.length+' dnevnika · '+listCount+' listova · '+(blob.size/1048576).toFixed(1)+' MB');
  }catch(e){if(progress)progress.fail(e);else alert(e.message);}finally{pdfBusy=false;}
@@ -1871,6 +1872,7 @@ document.addEventListener('submit', event => {
 
 document.addEventListener('change', async event => {
   const target = event.target;
+  if(Object.hasOwn(zipOptions,target.id)){zipOptions[target.id]=target.checked;return;}
   if(target.matches('input[data-setting]')&&Object.hasOwn(SETTINGS_DEFAULTS,target.dataset.setting)){const key=target.dataset.setting,old=state.settings[key];state.settings[key]=target.checked;applyAppearance();if(key==='cyrillic')applyScript();if(!persist('Podešavanje je sačuvano lokalno.')){state.settings[key]=old;target.checked=old;applyAppearance();if(key==='cyrillic')applyScript();setStatus('Podešavanje nije sačuvano.');}return;}
   if (target.id === 'activeCompanySelect') {
     state.activeCompanyId = target.value;
