@@ -51,6 +51,7 @@ const SAMPLE_ENTRY = {
 const SETTINGS_DEFAULTS={skipSaturday:true,skipSunday:true,copyHours:true,copyStaff:true,cover:true,monochrome:false,darkMode:false,cyrillic:false,tutorialSeen:false};
 let state = loadState();
 let tab = 'dashboard';
+let journalReturnTab = 'dashboard';
 let companyDraft = null;
 let investorDraft = null;
 let projectDraft = null;
@@ -435,6 +436,7 @@ function previousEntryFor(journal, number) {
 }
 
 function go(nextTab) {
+  if(nextTab==='entries'&&['dashboard','journals','backup','projects'].includes(tab))journalReturnTab=tab;
   if (tab === 'new' && nextTab !== 'new') flushEntryAutosave();
   tab = nextTab;
   companyDraft = null;
@@ -544,7 +546,7 @@ function renderMasterData() {
 
 function renderContextBar() {
   const bar = $('projectBar');
-  if (['dashboard', 'master', 'companies', 'investors', 'projects', 'journals', 'backup', 'settings','help','trash','entries'].includes(tab)) {
+  if (['dashboard', 'master', 'companies', 'investors', 'projects', 'journals', 'backup', 'settings','help','trash','entries','preview'].includes(tab)) {
     bar.innerHTML = '';
     return;
   }
@@ -863,7 +865,7 @@ function renderEntries(project, journal) {
   const archived=journal.status==='finished';
   const options=state.projects.filter(p=>p.journals.length).map(p=>'<optgroup label="'+esc(p.name)+'">'+p.journals.map(j=>'<option value="'+esc(j.id)+'"'+(j.id===journal.id?' selected':'')+'>'+esc(dashInvestor(p,j)+' · '+j.title)+'</option>').join('')+'</optgroup>').join('');
   return `<section class="panel entry-overview entry-compact">
-  <div class="entry-compact-top"><button type="button" data-go="journals" class="entry-back"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7M5 12h14"/></svg> Moji dnevnici</button><details class="entry-menu entry-journal-menu"><summary aria-label="Opcije dnevnika" title="Opcije dnevnika">${pageIcon('more')}</summary><div class="entry-menu-items"><button type="button" data-act="editActiveJournal">${pageIcon('edit')} Podaci dnevnika</button><label class="entry-switch"><span>Promeni dnevnik</span><select id="activeJournalSelect">${options}</select></label><button type="button" data-act="favoriteDiary" data-id="${esc(journal.id)}">${journal.favorite?'★ Ukloni iz omiljenih':'☆ Dodaj u omiljene'}</button><button type="button" data-act="archiveDiary" data-id="${esc(journal.id)}">${archived?'Vrati iz arhive':'Arhiviraj'}</button></div></details></div>
+  <div class="entry-compact-top"><button type="button" data-go="${journalReturnTab}" class="entry-back"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7M5 12h14"/></svg> ${journalReturnTab==='dashboard'?'Radna površina':journalReturnTab==='backup'?'Arhiva':journalReturnTab==='projects'?'Objekti':'Moji dnevnici'}</button><details class="entry-menu entry-journal-menu"><summary aria-label="Opcije dnevnika" title="Opcije dnevnika">${pageIcon('more')}</summary><div class="entry-menu-items"><button type="button" data-act="editActiveJournal">${pageIcon('edit')} Podaci dnevnika</button><label class="entry-switch"><span>Promeni dnevnik</span><select id="activeJournalSelect">${options}</select></label><button type="button" data-act="favoriteDiary" data-id="${esc(journal.id)}">${journal.favorite?'★ Ukloni iz omiljenih':'☆ Dodaj u omiljene'}</button><button type="button" data-act="archiveDiary" data-id="${esc(journal.id)}">${archived?'Vrati iz arhive':'Arhiviraj'}</button></div></details></div>
   <div class="entry-heading"><h1>${esc(dashInvestor(project,journal))}</h1><p class="entry-diary-title">${esc(journal.title)}</p><p class="entry-object">${dashIcon('pin')}<span>${esc(project.name)}</span></p><div class="entry-meta"><span class="status-badge ${archived?'finished':''}">${archived?'Arhiviran':'Aktivan'}</span><span class="muted">${journal.entries.length} popunjenih listova</span></div></div>
   <div class="entry-toolbar"><button type="button" class="primary entry-new" data-go="new">${pageIcon("plus")} Novi list</button>${entryExportButtons(journal.entries.length)}</div>
   <div class="entry-compact-search"><label class="entry-search-field">${dashIcon('search')}<input id="entrySearch" aria-label="Pretraga listova" type="search" value="${esc(searchQuery)}" placeholder="Pretraži listove..."></label><label class="entry-sort-field" title="Redosled listova"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M3 12h12M3 18h6m9-3v6m-3-3 3 3 3-3"/></svg><select id="entrySort" aria-label="Redosled listova"><option value="newest"${sortMode==='newest'?' selected':''}>Najnovije prvo</option><option value="oldest"${sortMode==='oldest'?' selected':''}>Najstarije prvo</option></select></label></div>
@@ -961,24 +963,34 @@ function setupSheetZoom(){
  let zoom=1,fit=1,pinch=null;
  const apply=()=>{const scale=fit*zoom;sheet.style.transform='scale('+scale+')';space.style.width=(sheet.offsetWidth*scale)+'px';space.style.height=(sheet.offsetHeight*scale)+'px';};
  const mobile=matchMedia('(max-width: 820px), (orientation: landscape) and (max-height: 600px) and (pointer: coarse)');
- const resize=()=>{alignJournalRules(viewport);fit=mobile.matches?Math.min(1,viewport.clientWidth/sheet.offsetWidth):1;if(!mobile.matches)zoom=1;apply();};
+ let fitMode=mobile.matches;
+ const resize=()=>{alignJournalRules(viewport);fit=(fitMode||mobile.matches||viewport.closest('.sheet-fullscreen'))?Math.min(1,viewport.clientWidth/sheet.offsetWidth):1;apply();};
  const observer=new ResizeObserver(resize);observer.observe(viewport);observer.observe(sheet);
  const toolbar=document.querySelector('.sheet-zoom-toolbar');
- toolbar.addEventListener('click',e=>{const mode=e.target.closest('[data-zoom]')?.dataset.zoom;if(!mode)return;zoom=mode==='fit'?1:Math.max(1,Math.min(5,zoom*(mode==='in'?1.3:1/1.3)));apply();if(mode==='fit'){viewport.scrollLeft=0;viewport.scrollTop=0;}});
+ toolbar.addEventListener('click',e=>{const mode=e.target.closest('[data-zoom]')?.dataset.zoom;if(!mode)return;zoom=mode==='fit'?1:Math.max(.5,Math.min(5,zoom*(mode==='in'?1.3:1/1.3)));if(mode==='fit')fitMode=true;resize();if(mode==='fit'){viewport.scrollLeft=0;viewport.scrollTop=0;}});
  const distance=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
  const start=e=>{if(e.touches.length===2){pinch={distance:distance(e.touches),zoom};e.preventDefault();}};
  const move=e=>{if(e.touches.length===2&&pinch){e.preventDefault();zoom=Math.max(1,Math.min(5,pinch.zoom*distance(e.touches)/Math.max(1,pinch.distance)));apply();}};
  const end=()=>{pinch=null;};
  viewport.addEventListener('touchstart',start,{passive:false});viewport.addEventListener('touchmove',move,{passive:false});viewport.addEventListener('touchend',end);viewport.addEventListener('touchcancel',end);
- sheetZoomCleanup=()=>observer.disconnect();
+ const escapeFullscreen=e=>{if(e.key==='Escape'&&viewport.closest('.sheet-fullscreen')){viewport.closest('.sheet-fullscreen').classList.remove('sheet-fullscreen');resize();}};
+ window.addEventListener('resize',resize);document.addEventListener('keydown',escapeFullscreen);
+ sheetZoomCleanup=()=>{observer.disconnect();window.removeEventListener('resize',resize);document.removeEventListener('keydown',escapeFullscreen);};
  resize();
 }
 function renderSingleEntry(project,journal){
  const entry=journal?.entries.find(e=>e.id===previewEntryId);
  if(!entry)return '<section class="panel"><p>List više nije dostupan.</p><button type="button" data-go="entries">Nazad na listove</button></section>';
  const pages=orderedEntries(journal),index=pages.findIndex(e=>e.id===entry.id),previous=pages[index-1],next=pages[index+1];
- const arrow=(direction,page,label)=>`<button type="button" class="sheet-nav-arrow" data-act="viewEntry" data-id="${esc(page?.id||'')}" aria-label="${label}" title="${label}" ${page?'':'disabled'}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${direction==='left'?'m15 18-6-6 6-6':'m9 18 6-6-6-6'}"/></svg><span>${label}</span></button>`;
- return `<section class="panel no-print"><div class="page-heading"><div><p class="eyebrow">${esc(project.name)} · ${esc(journal.title)}</p><h1>Pregled lista br. ${esc(entry.number)}</h1><p class="muted">${formatDate(entry.date)} · ${esc(weekday(entry.date))}</p></div><div class="actions tight"><button type="button" data-act="printSingleOptions" data-id="${esc(entry.id)}">${pageIcon('print')} Štampa</button><button type="button" class="primary" data-act="editEntry" data-id="${esc(entry.id)}">${pageIcon('edit')} Izmeni ovaj list</button><button type="button" data-go="entries">Nazad na listove</button></div></div></section><nav class="sheet-page-navigation no-print" aria-label="Listanje dnevnika">${arrow('left',previous,'Prethodni list')}<div><strong>List br. ${esc(entry.number)}</strong><small>${index+1} od ${pages.length} listova</small></div>${arrow('right',next,'Sledeći list')}</nav><div class="sheet-zoom-toolbar no-print"><button type="button" data-zoom="out" aria-label="Umanji">−</button><button type="button" data-zoom="fit">Prilagodi ekranu</button><button type="button" data-zoom="in" aria-label="Uvećaj">+</button></div><div class="sheet-viewport"><div class="sheet-scale-space">${journalSheet(project,journal,entry)}</div></div>`;
+ const arrow=(direction,page,label)=>`<button type="button" class="sheet-nav-arrow" data-act="viewEntry" data-id="${esc(page?.id||'')}" aria-label="${label}" title="${label}" ${page?'':'disabled'}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${direction==='left'?'m15 18-6-6 6-6':'m9 18 6-6-6-6'}"/></svg></button>`;
+ return `<section class="sheet-preview-compact"><div class="panel sheet-preview-controls no-print">
+ <div class="entry-compact-top"><button type="button" data-go="entries" class="entry-back"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m12 19-7-7 7-7M5 12h14"/></svg> Nazad na listove</button><details class="entry-menu"><summary aria-label="Opcije dnevnika">${pageIcon('more')}</summary><div class="entry-menu-items"><button type="button" data-act="editActiveJournal">${pageIcon('edit')} Podaci dnevnika</button><button type="button" data-act="downloadEntry" data-id="${esc(entry.id)}">${pageIcon('download')} Preuzmi PDF</button><button type="button" data-go="dashboard">${dashIcon('layers')} Radna površina</button></div></details></div>
+ <div class="sheet-preview-heading"><h1>${esc(dashInvestor(project,journal))}</h1><p>${esc(journal.title)}</p></div>
+ <nav class="sheet-page-navigation" aria-label="Listanje dnevnika">${arrow('left',previous,'Prethodni list')}<div><strong>List br. ${esc(entry.number)}</strong><small>${formatDate(entry.date)} · ${esc(weekday(entry.date))}</small><small>${index+1} od ${pages.length} listova</small></div>${arrow('right',next,'Sledeći list')}</nav>
+ <div class="sheet-preview-actions"><button type="button" class="primary" data-act="editEntry" data-id="${esc(entry.id)}">${pageIcon('edit')} Izmeni list</button><button type="button" data-act="printSingleOptions" data-id="${esc(entry.id)}">${pageIcon('print')} Štampa</button><button type="button" data-act="toggleSheetFullscreen" aria-label="Ceo ekran" title="Ceo ekran"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button></div></div>
+ <div class="sheet-fullscreen-top no-print"><strong>List br. ${esc(entry.number)}</strong><button type="button" data-act="toggleSheetFullscreen">✕ Zatvori</button></div>
+ <div class="sheet-viewport"><div class="sheet-scale-space">${journalSheet(project,journal,entry)}</div></div>
+ <div class="sheet-zoom-toolbar no-print"><button type="button" data-zoom="out" aria-label="Umanji">−</button><button type="button" data-zoom="fit">Prilagodi ekranu</button><button type="button" data-zoom="in" aria-label="Uvećaj">+</button></div></section>`;
 }
 function renderPrint(project, journal) {
   const sampleMode = showSamplePdf || !journal;
@@ -1320,6 +1332,7 @@ document.addEventListener('click', event => {
   const project = activeProject();
   const journal = activeJournal();
 
+  if(action==='toggleSheetFullscreen'){const view=document.querySelector('.sheet-preview-compact');if(view){const on=view.classList.toggle('sheet-fullscreen');view.querySelector('.sheet-fullscreen-top button')?.focus({preventScroll:true});if(!on)view.querySelector('.sheet-preview-actions [data-act="toggleSheetFullscreen"]')?.focus({preventScroll:true});window.dispatchEvent(new Event('resize'));}return;}
   if(action==='supportSubmit'){window.smartSupport?.();return;}
   if(action==='startTutorial'){showTutorial();return;}
   if(action==='showNews'){showNews();return;}
@@ -1863,7 +1876,7 @@ window.smartReceive = (data, preserve = false) => {
   const oldView=oldEntry?journalSheet(activeProject(),activeJournal(),oldEntry):null;
   state = normalizeState(data || {projects: []});
   if(!preserve){
-    tab='dashboard';
+    tab='dashboard';journalReturnTab='dashboard';
     companyDraft=investorDraft=projectDraft=journalDraft=entryDraft=null;
     editingEntryId=null;
     render();return;
