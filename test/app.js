@@ -436,6 +436,7 @@ function previousEntryFor(journal, number) {
 }
 
 function go(nextTab) {
+  if(nextTab==='admin'&&!window.SmartCloud.profile?.is_admin)return;
   if(nextTab==='entries'&&['dashboard','journals','backup','projects'].includes(tab))journalReturnTab=tab;
   if (tab === 'new' && nextTab !== 'new') flushEntryAutosave();
   tab = nextTab;
@@ -505,6 +506,8 @@ function render() {
   else if (tab === 'settings') view.innerHTML = renderSettings();
   else if(tab==='help') view.innerHTML=renderHelp();
   else if(tab==='trash') view.innerHTML=renderTrash();
+  else if(tab==='admin'){view.innerHTML=homeBackButton()+'<div id="adminPageHost"></div>';if(window.SmartCloud.profile?.is_admin)void window.smartShowAdmin?.($('adminPageHost'));else $('adminPageHost').textContent='Nemate pristup administraciji.';}
+  if(['master','companies','investors','projects','settings','help','trash'].includes(tab))view.insertAdjacentHTML('afterbegin',homeBackButton());
   if ($('journalForm')?.elements.companyName) updateUnifiedChoices($('journalForm'), '');
   updateDateHint();
   if(tab==='new')initPdfLineLimits();
@@ -521,23 +524,23 @@ function navIcon(key) {
     investors: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
     projects: '<path d="M3 21h18M6 21V9l6-4 6 4v12M9 21v-6h6v6M9 11h.01M15 11h.01"/>',
     journals: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2zM8 7h8M8 11h8"/>',
+    archive: '<rect x="3" y="3" width="18" height="5" rx="1"/><path d="M5 8v13h14V8M10 12h4"/>',
+    database: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>',
+    logout: '<path d="M10 3H4v18h6M10 12h11m-5-5 5 5-5 5"/>',
     backup: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1v.1h-4v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1-.4h-.1v-4H3A1.7 1.7 0 0 0 4.6 8.5a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1v-.1h4V3A1.7 1.7 0 0 0 15.5 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 9c.14.36.36.7.6 1 .3.27.65.4 1 .4h.1v4H21a1.7 1.7 0 0 0-1.6 1.1z"/>'
   };
   return `<span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${icons[key] || ''}</svg></span>`;
 }
 
-function renderNavigation() {
-  const items = [
-    ['dashboard', 'Radna površina'], ['journals', 'Moji dnevnici'],
-    ['backup', 'Arhiva'], ['master', 'Matični podaci'], ['settings', 'Podešavanja']
-  ];
-  const activeTab = ['entries', 'new', 'print', 'preview'].includes(tab) ? 'journals' : ['companies','investors','projects'].includes(tab) ? 'master' : tab;
-  $('primaryNav').innerHTML = '<button type="button" data-act="quickNewJournal" class="nav-new"><span aria-hidden="true">●</span><span>Novi dnevnik</span></button>' +
-    items.map(([key, label]) => `<button type="button" data-go="${key}" class="${activeTab === key ? 'active' : ''}">${navIcon(key==='master'?'companies':key)}<span>${label}</span></button>`).join('') +
-    (window.SmartCloud.profile?.is_admin ? '<button type="button" data-account="accountAdmin">'+navIcon('investors')+'<span>Upravljanje korisnicima</span></button>' : '') +
-    `<div class="nav-profile"><strong>${esc(window.SmartCloud.displayName)}</strong><small>${window.SmartCloud.profile?.is_admin ? 'Administrator' : 'Korisnik'}</small></div>` +
-    '<button type="button" data-account="accountLogout"><span class="nav-icon" aria-hidden="true">↪</span><span>Odjavi se</span></button>';
+function homeBackButton(){return '<button type="button" class="workspace-back no-print" data-go="dashboard"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7M5 12h14"/></svg><span>Radna površina</span></button>';}
+function renderNavigation(){
+ const admin=!!window.SmartCloud.profile?.is_admin;
+ const activeTab=['entries','new','print','preview'].includes(tab)?'journals':['companies','investors','projects'].includes(tab)?'master':tab;
+ const name=window.SmartCloud.displayName||'Korisnik';
+ const initials=String(name).trim().split(/\s+/).slice(0,2).map(x=>x[0]?.toUpperCase()||'').join('')||'K';
+ const item=(key,label,icon)=>'<button type="button" data-go="'+key+'" class="'+(activeTab===key?'active':'')+'"'+(activeTab===key?' aria-current="page"':'')+'>'+navIcon(icon||key)+'<span>'+label+'</span></button>';
+ $('primaryNav').innerHTML='<button type="button" data-act="quickNewJournal" class="nav-new">'+pageIcon('plus')+'<span>Novi dnevnik</span></button><div class="nav-section-label">Radni prostor</div>'+item('dashboard','Radna površina')+item('journals','Moji dnevnici')+item('backup','Arhiva','archive')+item('master','Matični podaci','database')+'<div class="nav-section-label nav-management">Upravljanje</div>'+item('settings','Podešavanja')+(admin?item('admin','Upravljanje korisnicima','investors'):'')+'<div class="nav-footer"><div class="nav-profile"><span class="nav-avatar" aria-hidden="true">'+esc(initials)+'</span><span class="nav-profile-name"><strong>'+esc(name)+'</strong><small>'+(admin?'Administrator':'Korisnik')+'</small></span></div><button type="button" data-account="accountLogout">'+navIcon('logout')+'<span>Odjavi se</span></button></div>';
 }
 function renderMasterData() {
   return '<section class="panel"><div class="page-heading"><div><h1>Matični podaci</h1><p class="muted">Izvođači, investitori i objekti na jednom mestu.</p></div></div><div class="master-data-grid">' +
@@ -546,7 +549,7 @@ function renderMasterData() {
 
 function renderContextBar() {
   const bar = $('projectBar');
-  if (['dashboard', 'master', 'companies', 'investors', 'projects', 'journals', 'backup', 'settings','help','trash','entries','preview'].includes(tab)) {
+  if (['dashboard', 'master', 'companies', 'investors', 'projects', 'journals', 'backup', 'settings','help','trash','entries','preview','admin'].includes(tab)) {
     bar.innerHTML = '';
     return;
   }
@@ -665,7 +668,7 @@ function renderJournalBrowser(archived){
   }).join('');
  }
  const total=level===0?browserCount(count,'firma','firme','firmi'):level===1?browserCount(count,'investitor','investitora','investitora'):level===2?browserCount(count,'objekat','objekta','objekata'):browserCount(count,'dnevnik','dnevnika','dnevnika');
- return `<section class="panel diary-browser browser-compact"><button type="button" class="browser-back" ${back}><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7M5 12h14"/></svg><span>${esc(backLabel)}</span></button>
+ return `<section class="panel diary-browser browser-compact"><div class="browser-top-nav"><button type="button" class="browser-back" ${back}><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7M5 12h14"/></svg><span>${esc(backLabel)}</span></button>${level?homeBackButton():''}</div>
  <div class="browser-heading"><h1>${esc(level?labels[level-1]:title)}</h1><p class="muted">${level===0?(archived?'Završeni dnevnici sa sačuvanim listovima.':'Organizujte i pregledajte svoje dnevnike.'):['','Izvođač','Investitor','Objekat'][level]+' · '+total}</p></div>
  ${level>1?`<nav class="diary-breadcrumb" aria-label="Putanja dnevnika">${crumbs.join('')}</nav>`:''}
  ${archived?'':'<button type="button" class="primary browser-new" data-act="quickNewJournal">'+pageIcon('plus')+' Novi dnevnik</button>'}
@@ -1903,6 +1906,7 @@ window.smartReceive = (data, preserve = false) => {
 };
 window.smartEditing = () => tab === 'new' || !!document.querySelector('#view form, dialog[open], #adminPanel');
 window.smartFlush = () => flushEntryAutosave();
+window.smartOpenAdmin = () => go('admin');
 window.smartRefreshProfile = () => {renderNavigation();if(tab==='dashboard'||tab==='settings')render();};
 render();
 if(!state.settings.tutorialSeen&&!state.projects.length)setTimeout(()=>{if(tab==='dashboard'&&!state.settings.tutorialSeen)showTutorial();},300);
