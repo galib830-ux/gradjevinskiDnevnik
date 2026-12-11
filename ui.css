@@ -324,3 +324,44 @@ body:has(.sheet-preview-compact.sheet-fullscreen){overflow:hidden}
 .smart-dark .sheet-preview-compact.sheet-fullscreen{background:var(--ui-surface,#18181b);color:var(--ui-ink,#eee)}
 }
 @media print{.sheet-preview-compact{display:block!important;position:static!important;padding:0!important;overflow:visible!important}.sheet-preview-compact .sheet-preview-controls,.sheet-preview-compact .sheet-fullscreen-top,.sheet-preview-compact .sheet-zoom-toolbar{display:none!important}}
+
+/* Shared compact folder browser for contractors, investors, sites and journals. */
+.browser-compact{display:grid;gap:12px;padding:18px;box-shadow:none;min-width:0}
+.browser-compact .browser-back{display:flex;align-items:center;gap:6px;justify-self:start;max-width:100%;min-width:0;border:0;background:transparent;box-shadow:none;padding:4px 0;color:inherit;font-size:13px;font-weight:500;text-align:left}
+.browser-compact .browser-back svg{flex:none}
+.browser-compact .browser-back span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.browser-compact .browser-heading h1{font-size:clamp(22px,3vw,29px);font-weight:700;line-height:1.2;letter-spacing:-.035em;margin:0 0 4px;overflow-wrap:anywhere}
+.browser-compact .browser-heading p{font-size:13px;font-weight:400;line-height:1.4;margin:0}
+.browser-compact .browser-new{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;margin:0}
+.browser-compact .browser-search{display:flex;position:relative;align-items:center;min-width:0;margin:0}
+.browser-compact .browser-search>svg{position:absolute;left:12px;pointer-events:none;color:var(--ui-muted,#71717a)}
+.browser-compact .browser-search input{min-height:44px;width:100%;min-width:0;padding:9px 12px 9px 40px;font-weight:400;font-size:14px}
+.browser-compact .browser-list-title{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0}
+.browser-compact .browser-list-title h2{font-size:16px;margin:0;font-weight:650;letter-spacing:-.02em}
+.browser-compact .browser-list-title small{font-size:12px;color:var(--ui-muted,#71717a);white-space:nowrap}
+.browser-compact .browser-list{display:grid;gap:8px;min-width:0}
+.browser-compact .browser-folder-row,.browser-compact .browser-journal-row{width:100%;min-width:0;min-height:66px;display:flex;align-items:center;gap:12px;padding:11px 12px;border:1px solid var(--ui-line,#e4e4e7);border-radius:10px;background:var(--ui-surface,#fff);box-shadow:none;text-align:left;color:inherit}
+.browser-compact .browser-folder-icon,.browser-compact .dash-trade-icon{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:9px;background:#f4f4f5;color:#52525b}
+.browser-compact .browser-folder-1{background:#eaf1fc;color:#416da6}
+.browser-compact .browser-folder-2{background:#eaf1fc;color:#416da6}
+.browser-compact .dash-trade-sprinkler{background:#fce8e8;color:#a63b3b}
+.browser-compact .dash-trade-water{background:#e7f1ff;color:#2869bf}
+.browser-compact .dash-trade-heat{background:#fff1df;color:#b56a18}
+.browser-compact .dash-trade-vent{background:#e5f5f0;color:#24816b}
+.browser-compact .browser-row-info{display:grid;gap:3px;flex:1;min-width:0;overflow-wrap:anywhere;text-align:left}
+.browser-compact .browser-row-info strong{font-size:14px;line-height:1.35;font-weight:700}
+.browser-compact .browser-row-info small{font-size:12px;line-height:1.35;color:var(--ui-muted,#71717a);font-weight:400}
+.browser-compact .browser-chevron{font-size:24px;color:var(--ui-muted,#71717a);font-weight:400;flex:none;line-height:1}
+.browser-compact .browser-journal-row{position:relative;gap:4px}
+.browser-compact .browser-journal-row:has(.entry-menu[open]){z-index:10}
+.browser-compact .browser-row-main{display:flex;flex:1;min-width:0;align-items:center;gap:12px;border:0;box-shadow:none;background:transparent;padding:0;text-align:left;color:inherit}
+.browser-compact .browser-journal-row .browser-chevron{display:none}
+.browser-compact .diary-breadcrumb{margin:0;gap:2px;font-size:11px;flex-wrap:wrap}
+.browser-compact .diary-breadcrumb button{font-size:11px;min-height:30px!important;font-weight:400;padding:3px;color:var(--ui-muted,#71717a)}
+.smart-dark .browser-compact .browser-folder-row,.smart-dark .browser-compact .browser-journal-row{background:var(--ui-surface,#27272a);border-color:var(--ui-line,#3f3f46);color:var(--ui-ink,#eee)}
+.smart-dark .browser-compact .browser-folder-icon,.smart-dark .browser-compact .dash-trade-icon{background:#303035;color:#d4d4d8}
+.smart-dark .browser-compact .browser-folder-1,.smart-dark .browser-compact .browser-folder-2,.smart-dark .browser-compact .dash-trade-water{background:#263a54;color:#9cc8ff}
+.smart-dark .browser-compact .dash-trade-sprinkler{background:#482d33;color:#f3aaaa}
+.smart-dark .browser-compact .dash-trade-heat{background:#493729;color:#f6c184}
+.smart-dark .browser-compact .dash-trade-vent{background:#23443b;color:#99e3ce}
+@media(max-width:760px){.browser-compact{padding:12px;gap:10px}.browser-compact .browser-folder-row,.browser-compact .browser-journal-row{padding:9px;gap:9px;min-height:62px}.browser-compact .browser-row-main{gap:9px}.browser-compact .browser-folder-icon,.browser-compact .dash-trade-icon{width:38px;height:38px}.browser-compact .browser-search input{font-size:16px}.browser-compact .browser-row-info strong{font-size:14px}.browser-compact .browser-row-info small{font-size:11px}.browser-compact .browser-journal-row .entry-menu summary{width:36px;min-width:36px}}

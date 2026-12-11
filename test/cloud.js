@@ -120,7 +120,7 @@ async function open(){
  cache=local?.dirty?local:{data:remote.data,revision:remote.revision,dirty:false};
  if(!cache.data)cache.data={projects:[]};
  saveCache();gate.hidden=true;layout.hidden=false;updateExpiryNotice();
- if(!started){started=true;const script=document.createElement('script');script.src='./app.js?v=compact-preview-20261211';script.onload=()=>{toolbar();void loadAdminMessages();if(local?.dirty&&local.revision!==remote.revision)conflict();else sync();};document.body.append(script);}
+ if(!started){started=true;const script=document.createElement('script');script.src='./app.js?v=compact-browser-20261211';script.onload=()=>{toolbar();void loadAdminMessages();if(local?.dirty&&local.revision!==remote.revision)conflict();else sync();};document.body.append(script);}
  else{window.smartReceive?.(cache.data);toolbar();}
 }
 function toolbar(){

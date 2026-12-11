@@ -634,40 +634,45 @@ function journalBrowserRows(archived, path = [], query = '') {
     path.every((key, i) => browserRowKeys(project)[i] === key) &&
     (!needle || [...browserRowLabels(project), journal.title, journal.trade, journal.contract, journal.offer].join(' ').toLocaleLowerCase('sr-Latn').includes(needle)));
 }
-function hierarchyJournalCard(project, journal) {
-  const archived = journal.status === 'finished';
-  const modified = journal.updatedAt ? new Date(journal.updatedAt) : null;
-  const date = modified && !Number.isNaN(modified.getTime()) ? modified.toLocaleDateString('sr-Latn-RS') : '—';
-  return `<article class="diary-tile"><div class="diary-tile-top">${navIcon('journals')}${favoriteButton(journal)}<span class="status-badge ${archived ? 'finished' : ''}">${archived ? 'Arhiviran' : 'Aktivan'}</span></div><h2>${esc(journal.title)}</h2><p class="muted">${esc(journal.trade || 'Vrsta radova nije uneta')}</p><dl class="diary-facts"><div><dt>Broj listova</dt><dd>${journal.entries.length}</dd></div><div><dt>Poslednja izmena</dt><dd>${esc(date)}</dd></div></dl><div class="diary-actions"><button type="button" class="primary" data-act="${archived ? 'openJournal' : 'continueDiary'}" data-id="${esc(journal.id)}">Pregledaj listove</button><button type="button" data-act="diaryPrint" data-id="${esc(journal.id)}"${journal.entries.length ? '' : ' disabled'}>Štampa</button><button type="button" data-act="diaryPdf" data-id="${esc(journal.id)}"${journal.entries.length ? '' : ' disabled'}>PDF</button><button type="button" data-act="archiveDiary" data-id="${esc(journal.id)}">${archived ? 'Vrati iz arhive' : 'Arhiviraj'}</button><button type="button" data-act="editJournal" data-id="${esc(journal.id)}">Podaci dnevnika</button><button type="button" data-act="deleteJournal" data-id="${esc(journal.id)}">Premesti u korpu</button></div></article>`;
-}
-function renderJournalBrowser(archived) {
-  const browser = journalBrowsers[archived ? 'backup' : 'journals'];
-  const title = archived ? 'Arhiva' : 'Moji dnevnici';
-  const all = journalBrowserRows(archived);
-  while (browser.path.length && !all.some(({project}) => browser.path.every((key, i) => browserRowKeys(project)[i] === key))) browser.path.pop();
-  const rows = journalBrowserRows(archived, browser.path, browser.query);
-  const example = all.find(({project}) => browser.path.every((key, i) => browserRowKeys(project)[i] === key));
-  const labels = example ? browserRowLabels(example.project) : [];
-  const level = browser.path.length;
-  const crumbs = [`<button type="button" data-act="diaryLevel" data-depth="0">${title}</button>`];
-  browser.path.forEach((key, i) => crumbs.push(`<span aria-hidden="true">/</span><button type="button" data-act="diaryLevel" data-depth="${i + 1}"${i === level - 1 ? ' aria-current="page"' : ''}>${esc(labels[i])}</button>`));
-  let cards;
-  if (level === 3) cards = rows.map(({project, journal}) => hierarchyJournalCard(project, journal)).join('');
-  else {
-    const groups = new Map();
-    rows.forEach(row => {
-      const key = browserRowKeys(row.project)[level];
-      if (!groups.has(key)) groups.set(key, {name: browserRowLabels(row.project)[level], rows: []});
-      groups.get(key).rows.push(row);
-    });
-    cards = [...groups].sort((a, b) => a[1].name.localeCompare(b[1].name, 'sr-Latn')).map(([key, group]) => {
-      const children = new Set(group.rows.map(({project, journal}) => level === 2 ? journal.id : browserRowKeys(project)[level + 1])).size;
-      return `<button type="button" class="hierarchy-tile" data-act="diaryDrill" data-key="${esc(key)}">${navIcon(['companies','investors','projects'][level])}<strong>${esc(group.name)}</strong><span class="muted">${['Investitora','Objekata','Dnevnika'][level]}: ${children}</span>${level < 2 ? `<small class="muted">Dnevnika: ${group.rows.length}</small>` : ''}<span class="hierarchy-arrow" aria-hidden="true">→</span></button>`;
-    }).join('');
-  }
-  return `<section class="panel diary-browser"><div class="page-heading"><div><p class="eyebrow">Izvođač → Investitor → Objekat → Dnevnici</p><h1>${title}</h1><p class="muted">${archived ? 'Završeni dnevnici, sa svim sačuvanim listovima.' : 'Izaberite izvođača, investitora i objekat.'}</p></div>${archived ? '' : '<button type="button" class="primary" data-act="quickNewJournal">Novi dnevnik</button>'}</div><nav class="diary-breadcrumb" aria-label="Putanja dnevnika">${crumbs.join('')}</nav><div class="diary-toolbar"><button type="button" data-act="diaryLevel" data-depth="${Math.max(0, level - 1)}"${level ? '' : ' disabled'}>← Nazad</button><label><input id="diarySearch" aria-label="Pretraži dnevnike" type="search" placeholder="Pretraži naziv, radove ili ugovor…" value="${esc(browser.query)}"></label></div><h2 class="hierarchy-heading">${['Izvođači','Investitori','Objekti','Građevinski dnevnici'][level]}</h2><div class="diary-grid">${cards || '<div class="empty">Nema dnevnika za ovaj izbor. Promenite pretragu ili se vratite korak nazad.</div>'}</div></section>`;
-}
 
+function hierarchyJournalCard(project,journal){
+ const archived=journal.status==='finished',id=esc(journal.id);
+ const date=journal.updatedAt?formatDate(journal.updatedAt.slice(0,10)):'—';
+ return `<article class="browser-journal-row"><button type="button" class="browser-row-main" data-act="openJournal" data-id="${id}">${dashTradeIcon(journal)}<span class="browser-row-info"><strong>${esc(journal.title)}</strong><small>${esc(dashCount(journal))} · ${archived?'Arhiviran':'Aktivan'}</small><small>Poslednja izmena: ${esc(date)}</small></span><span class="browser-chevron" aria-hidden="true">›</span></button><details class="entry-menu"><summary aria-label="Opcije dnevnika">${pageIcon('more')}</summary><div class="entry-menu-items"><button type="button" data-act="favoriteDiary" data-id="${id}">${journal.favorite?'★ Ukloni iz omiljenih':'☆ Dodaj u omiljene'}</button><button type="button" data-act="openJournal" data-id="${id}">${pageIcon('eye')} Pregledaj listove</button><button type="button" data-act="diaryPrint" data-id="${id}" ${journal.entries.length?'':'disabled'}>${pageIcon('print')} Štampa</button><button type="button" data-act="diaryPdf" data-id="${id}" ${journal.entries.length?'':'disabled'}>${pageIcon('download')} PDF</button><button type="button" data-act="editJournal" data-id="${id}">${pageIcon('edit')} Podaci dnevnika</button><button type="button" data-act="archiveDiary" data-id="${id}">${archived?'Vrati iz arhive':'Arhiviraj'}</button><button type="button" class="entry-delete" data-act="deleteJournal" data-id="${id}">${pageIcon('trash')} Premesti u korpu</button></div></details></article>`;
+}
+function browserCount(n,one,few,many){return n+' '+(n%10===1&&n%100!==11?one:n%10>=2&&n%10<=4&&!(n%100>=12&&n%100<=14)?few:many);}
+function renderJournalBrowser(archived){
+ const browser=journalBrowsers[archived?'backup':'journals'],title=archived?'Arhiva':'Moji dnevnici',all=journalBrowserRows(archived);
+ while(browser.path.length&&!all.some(({project})=>browser.path.every((key,i)=>browserRowKeys(project)[i]===key)))browser.path.pop();
+ const rows=journalBrowserRows(archived,browser.path,browser.query);
+ const example=all.find(({project})=>browser.path.every((key,i)=>browserRowKeys(project)[i]===key));
+ const labels=example?browserRowLabels(example.project):[],level=browser.path.length;
+ const heading=['Izvođači','Investitori','Objekti','Građevinski dnevnici'][level];
+ const crumbs=[`<button type="button" data-act="diaryLevel" data-depth="0">${title}</button>`];
+ browser.path.slice(0,-1).forEach((key,i)=>crumbs.push(`<span aria-hidden="true">›</span><button type="button" data-act="diaryLevel" data-depth="${i+1}">${esc(labels[i])}</button>`));
+ const back=level?`data-act="diaryLevel" data-depth="${level-1}"`:'data-go="dashboard"';
+ const backLabel=level===0?'Radna površina':level===1?title:labels[level-2];
+ let cards='',count=0;
+ if(level===3){cards=rows.map(({project,journal})=>hierarchyJournalCard(project,journal)).join('');count=rows.length;}
+ else{
+  const groups=new Map();
+  rows.forEach(row=>{const key=browserRowKeys(row.project)[level];if(!groups.has(key))groups.set(key,{name:browserRowLabels(row.project)[level],rows:[]});groups.get(key).rows.push(row);});
+  count=groups.size;
+  cards=[...groups].sort((a,b)=>a[1].name.localeCompare(b[1].name,'sr-Latn')).map(([key,group])=>{
+   const children=new Set(group.rows.map(({project,journal})=>level===2?journal.id:browserRowKeys(project)[level+1])).size;
+   const desc=level===0?browserCount(children,'investitor','investitora','investitora'):level===1?browserCount(children,'objekat','objekta','objekata'):browserCount(children,'dnevnik','dnevnika','dnevnika');
+   return `<button type="button" class="hierarchy-tile browser-folder-row" data-act="diaryDrill" data-key="${esc(key)}"><span class="browser-folder-icon browser-folder-${level}">${dashIcon(['building','folder','building'][level])}</span><span class="browser-row-info"><strong>${esc(group.name)}</strong><small>${desc}${level<2?' · '+browserCount(group.rows.length,'dnevnik','dnevnika','dnevnika'):''}</small></span><span class="browser-chevron" aria-hidden="true">›</span></button>`;
+  }).join('');
+ }
+ const total=level===0?browserCount(count,'firma','firme','firmi'):level===1?browserCount(count,'investitor','investitora','investitora'):level===2?browserCount(count,'objekat','objekta','objekata'):browserCount(count,'dnevnik','dnevnika','dnevnika');
+ return `<section class="panel diary-browser browser-compact"><button type="button" class="browser-back" ${back}><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7M5 12h14"/></svg><span>${esc(backLabel)}</span></button>
+ <div class="browser-heading"><h1>${esc(level?labels[level-1]:title)}</h1><p class="muted">${level===0?(archived?'Završeni dnevnici sa sačuvanim listovima.':'Organizujte i pregledajte svoje dnevnike.'):['','Izvođač','Investitor','Objekat'][level]+' · '+total}</p></div>
+ ${level>1?`<nav class="diary-breadcrumb" aria-label="Putanja dnevnika">${crumbs.join('')}</nav>`:''}
+ ${archived?'':'<button type="button" class="primary browser-new" data-act="quickNewJournal">'+pageIcon('plus')+' Novi dnevnik</button>'}
+ <label class="browser-search">${dashIcon('search')}<input id="diarySearch" type="search" aria-label="Pretraži dnevnike" placeholder="Pretraži dnevnike..." value="${esc(browser.query)}"></label>
+ <div class="browser-list-title"><h2>${heading}</h2><small>${total}</small></div>
+ <div class="browser-list">${cards||'<div class="empty">'+(browser.query?'Nema rezultata pretrage.':'Nema dnevnika za ovaj izbor.')+'</div>'}</div></section>`;
+}
 const HELP_TOPICS=[
  ['Kreiranje prvog dnevnika','Izaberite Novi dnevnik. Unesite izvođača, investitora, objekat i adresu. Izaberite vrstu radova, početni datum i broj lista. Postojeći nazivi nude se tokom kucanja. Sačuvajte dnevnik.'],
  ['Popunjavanje lista','Otvorite Moji dnevnici, izaberite izvođača, investitora, objekat i dnevnik. Pritisnite Novi list. Popunite datum, smene, radnike i opis rada. Brojač prikazuje zauzete PDF linije. Kada dođete do 19 linija, nastavite na novom listu.'],
