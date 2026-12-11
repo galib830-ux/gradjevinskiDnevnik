@@ -686,3 +686,4 @@ label { color: #52525b; font-size: .82rem; font-weight: 620; }
 .original-sheet .original-shifts .shift-time{display:flex;align-items:center;gap:.7mm;min-width:0;white-space:nowrap}
 .original-sheet .original-shifts u{display:block;flex:1;min-width:0;text-align:center;white-space:nowrap;line-height:1.1;padding:0 0 1px;min-height:3mm}
 .original-sheet .original-shifts .shift-time>span{flex:none;white-space:nowrap}
+
