@@ -457,3 +457,18 @@ body:has(.sheet-preview-compact.sheet-fullscreen){overflow:hidden}
 .export-actions{display:grid;gap:8px;margin-top:15px}.export-actions button{min-height:44px;font-size:13px}.export-note{display:block;text-align:center;color:#71717a;font-size:11px;line-height:1.5;margin-top:12px}.export-error{color:#b91c1c;font-size:13px}
 .smart-dark .copy-icon,.smart-dark .export-symbol,.smart-dark .export-counters>div{background:#36363c;color:#eee}.smart-dark .export-progress{background:#27272a;color:#eee;border-color:#3f3f46}.smart-dark .export-meter,.smart-dark .export-counter,.smart-dark .export-note,.smart-dark .export-steps>div{color:#a1a1aa}.smart-dark .export-steps [data-status=working]{color:#eee}.smart-dark .export-steps{border-color:#3f3f46}.smart-dark .export-progress progress::-webkit-progress-bar{background:#52525b}.smart-dark .export-progress progress::-webkit-progress-value{background:#e4e4e7}.smart-dark .export-progress progress::-moz-progress-bar{background:#e4e4e7}.smart-dark .export-ready .export-symbol{color:#86efac}.smart-dark .export-error{color:#fca5a5}
 @media(max-width:760px){.copies-page{padding:12px}.export-progress{padding:18px}.export-head h2{font-size:18px}}
+
+/* Desktop hierarchy: replace the legacy vertical tile layout with compact rows. */
+@media screen and (min-width:821px){
+ .browser-compact{grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px 16px;padding:22px;max-width:1100px}
+ .browser-compact>.browser-top-nav,.browser-compact>.diary-breadcrumb,.browser-compact>.browser-search,.browser-compact>.browser-list-title,.browser-compact>.browser-list{grid-column:1/-1}
+ .browser-compact>.browser-heading{grid-column:1;grid-row:2;min-width:0}
+ .browser-compact>.browser-new{grid-column:2;grid-row:2;width:auto;justify-self:end;padding:10px 18px;white-space:nowrap}
+ .browser-compact>.browser-search{max-width:480px;width:100%}
+ .browser-compact .hierarchy-tile.browser-folder-row{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:12px;min-height:64px;padding:10px 14px;text-align:left}
+ .browser-compact .browser-folder-row>.browser-folder-icon{flex:0 0 40px;width:40px;height:40px}
+ .browser-compact .browser-folder-row>.browser-row-info{flex:1 1 0;min-width:0;text-align:left}
+ .browser-compact .browser-folder-row>.browser-chevron{flex:0 0 auto;margin-left:auto}
+ .browser-compact .browser-journal-row{min-height:64px;padding:10px 14px}
+ .browser-compact .browser-row-main{flex-direction:row;justify-content:flex-start}
+}
