@@ -578,7 +578,7 @@ function renderContextBar() {
     bar.innerHTML = '<div><strong>Nema otvorenog građevinskog dnevnika</strong><div class="muted">Prvo dodajte gradilište, zatim dnevnik za konkretan ugovor i radove.</div></div><button type="button" class="primary" data-act="addProject">Dodaj gradilište</button>';
     return;
   }
-  bar.innerHTML = `<label><span>Aktivni građevinski dnevnik</span><select id="activeJournalSelect">${state.projects.filter(project => project.journals.length).map(project => `<optgroup label="${esc(project.name)}">${project.journals.map(journal => `<option value="${journal.id}"${journal.id === state.activeJournalId ? ' selected' : ''}>${esc(journal.title)} · ${esc(journal.trade)}</option>`).join('')}</optgroup>`).join('')}</select></label><button type="button" data-act="editActiveJournal">Podaci dnevnika</button>`;
+  bar.innerHTML = `<label><span>Aktivni građevinski dnevnik</span><select id="activeJournalSelect">${state.projects.filter(project => project.companyId===activeCompany()?.id&&project.journals.length).map(project => `<optgroup label="${esc(project.name)}">${project.journals.map(journal => `<option value="${journal.id}"${journal.id === state.activeJournalId ? ' selected' : ''}>${esc(journal.title)} · ${esc(journal.trade)}</option>`).join('')}</optgroup>`).join('')}</select></label><button type="button" data-act="editActiveJournal">Podaci dnevnika</button>`;
 }
 
 function renderNoContext() {
@@ -635,7 +635,7 @@ function renderInvestors() {
 }
 
 function renderInvestorForm(investor) {
-  return `<form id="investorForm" class="panel form-panel" novalidate><div class="page-heading"><div><p class="eyebrow">${investor.id ? 'Izmena investitora' : 'Novi investitor'}</p><h2>Podaci investitora</h2></div></div><div class="grid"><label><span>Firma <b class="required">*</b></span><select name="companyId" required>${state.companies.map(company => `<option value="${company.id}"${company.id === (investor.companyId || state.activeCompanyId) ? ' selected' : ''}>${esc(company.name)}</option>`).join('')}</select></label><label><span>Naziv investitora <b class="required">*</b></span><input name="name" required value="${esc(investor.name || '')}"></label><label><span>Adresa</span><input name="address" value="${esc(investor.address || '')}"></label><label><span>Mesto</span><input name="city" value="${esc(investor.city || '')}"></label></div><div class="actions"><button type="submit" class="primary">Sačuvaj investitora</button><button type="button" data-act="cancelForms">Otkaži</button></div></form>`;
+  return `<form id="investorForm" class="panel form-panel" novalidate><div class="page-heading"><div><p class="eyebrow">${investor.id ? 'Izmena investitora' : 'Novi investitor'}</p><h2>Podaci investitora</h2></div></div><div class="grid"><label><span>Firma <b class="required">*</b></span><select name="companyId" required>${state.companies.filter(company=>company.id===(investor.companyId||state.activeCompanyId)&&!company.archived).map(company => `<option value="${esc(company.id)}" selected>${esc(company.name)}</option>`).join('')}</select></label><label><span>Naziv investitora <b class="required">*</b></span><input name="name" required value="${esc(investor.name || '')}"></label><label><span>Adresa</span><input name="address" value="${esc(investor.address || '')}"></label><label><span>Mesto</span><input name="city" value="${esc(investor.city || '')}"></label></div><div class="actions"><button type="submit" class="primary">Sačuvaj investitora</button><button type="button" data-act="cancelForms">Otkaži</button></div></form>`;
 }
 
 function renderJournals() {
@@ -779,7 +779,7 @@ function renderProjectForm(project) {
   const companyId = project.companyId || state.activeCompanyId || state.companies[0]?.id || '';
   const investors = state.investors.filter(investor => investor.companyId === companyId);
   return `<form id="projectForm" class="panel form-panel" novalidate><div class="page-heading"><div><p class="eyebrow">${project.id ? 'Izmena gradilišta' : 'Novo gradilište'}</p><h2>Podaci gradilišta</h2></div></div><div class="grid">
-    <label><span>Firma <b class="required">*</b></span><select id="projectCompany" name="companyId" required>${state.companies.map(company => `<option value="${company.id}"${company.id === companyId ? ' selected' : ''}>${esc(company.name)}</option>`).join('')}</select></label>
+    <label><span>Firma <b class="required">*</b></span><select id="projectCompany" name="companyId" required>${state.companies.filter(company=>company.id===companyId&&!company.archived).map(company => `<option value="${esc(company.id)}" selected>${esc(company.name)}</option>`).join('')}</select></label>
     <label><span>Investitor <b class="required">*</b></span><select id="projectInvestor" name="investorId" required>${investors.map(investor => `<option value="${investor.id}"${investor.id === project.investorId ? ' selected' : ''}>${esc(investor.name)}</option>`).join('')}</select></label>
     <label><span>Naziv objekta <b class="required">*</b></span><input name="name" required value="${esc(project.name || '')}"></label>
     <label><span>Mesto / lokacija</span><input name="location" value="${esc(project.location || '')}"></label>
@@ -802,8 +802,8 @@ function unifiedChoices(values) {
 }
 function renderJournalForm(draft) {
   if (draft.journal?.id) return renderJournalDetails(draft);
-  const project = state.projects.find(item => item.id === draft.projectId);
-  const company = project ? projectCompany(project) : activeCompany();
+  const project = state.projects.find(item => item.id === draft.projectId && item.companyId===activeCompany()?.id);
+  const company = activeCompany();
   const investor = project ? projectInvestor(project) : null;
   const field = (label, name, value = '', list = '', required = false) => `<label><span>${label}${required ? ' *' : ''}</span><input name="${name}" value="${esc(value)}"${list ? ` list="${list}" autocomplete="off"` : ''}${required ? ' required' : ''}></label>`;
   const options = rows => rows.map(item => `<option value="${esc(item.name)}"></option>`).join('');
@@ -907,7 +907,7 @@ function renderEntries(project, journal) {
   let entries = orderedEntries(journal, sortMode === 'newest');
   if (query) entries = entries.filter(entry => [entry.number, entry.date, entry.work, entry.remarks, entry.machinery].join(' ').toLocaleLowerCase('sr-Latn').includes(query));
   const archived=journal.status==='finished';
-  const options=state.projects.filter(p=>p.journals.length).map(p=>'<optgroup label="'+esc(p.name)+'">'+p.journals.map(j=>'<option value="'+esc(j.id)+'"'+(j.id===journal.id?' selected':'')+'>'+esc(dashInvestor(p,j)+' · '+j.title)+'</option>').join('')+'</optgroup>').join('');
+  const options=state.projects.filter(p=>p.companyId===project.companyId&&p.journals.length).map(p=>'<optgroup label="'+esc(p.name)+'">'+p.journals.map(j=>'<option value="'+esc(j.id)+'"'+(j.id===journal.id?' selected':'')+'>'+esc(dashInvestor(p,j)+' · '+j.title)+'</option>').join('')+'</optgroup>').join('');
   return `<section class="panel entry-overview entry-compact">
   <div class="entry-compact-top"><button type="button" data-go="${journalReturnTab}" class="entry-back"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7M5 12h14"/></svg> ${journalReturnTab==='dashboard'?'Radna površina':journalReturnTab==='backup'?'Arhiva':journalReturnTab==='projects'?'Objekti':'Moji dnevnici'}</button><details class="entry-menu entry-journal-menu"><summary aria-label="Opcije dnevnika" title="Opcije dnevnika">${pageIcon('more')}</summary><div class="entry-menu-items"><button type="button" data-act="editActiveJournal">${pageIcon('edit')} Podaci dnevnika</button><label class="entry-switch"><span>Promeni dnevnik</span><select id="activeJournalSelect">${options}</select></label><button type="button" data-act="favoriteDiary" data-id="${esc(journal.id)}">${journal.favorite?'★ Ukloni iz omiljenih':'☆ Dodaj u omiljene'}</button><button type="button" data-act="archiveDiary" data-id="${esc(journal.id)}">${archived?'Vrati iz arhive':'Arhiviraj'}</button></div></details></div>
   <div class="entry-heading"><h1>${esc(dashInvestor(project,journal))}</h1><p class="entry-diary-title">${esc(journal.title)}</p><p class="entry-object">${dashIcon('pin')}<span>${esc(project.name)}</span></p><div class="entry-meta"><span class="status-badge ${archived?'finished':''}">${archived?'Arhiviran':'Aktivan'}</span><span class="muted">${journal.entries.length} popunjenih listova</span></div></div>
@@ -1629,7 +1629,7 @@ document.addEventListener('click', event => {
   } else if (action === 'openJournal') {
     const found = locateJournal(id);
     if (found) {
-      found.journal.lastUsedAt = new Date().toISOString();
+      if(!companyReadOnly(projectCompany(found.project)))found.journal.lastUsedAt = new Date().toISOString();
       state.activeProjectId = found.project.id;
       state.activeJournalId = found.journal.id;
       state.activeCompanyId = found.project.companyId;
@@ -1827,6 +1827,7 @@ document.addEventListener('submit', event => {
     const values = formObject(form);
     if(!state.companies.some(c=>c.id===values.companyId)){setStatus('Izaberite postojeću firmu.');return;}
     if (investorDraft?.id) {
+      delete values.companyId;
       Object.assign(state.investors.find(investor => investor.id === investorDraft.id), values);
       state.projects.filter(project => project.investorId === investorDraft.id).forEach(project => { project.investor = values.name; });
     }
@@ -1841,8 +1842,9 @@ document.addEventListener('submit', event => {
     if(!state.companies.some(c=>c.id===values.companyId)){setStatus('Izaberite postojeću firmu.');return;}
     values.investor = state.investors.find(investor => investor.id === values.investorId)?.name || '';
     if (projectDraft?.id) {
+      delete values.companyId;
       Object.assign(state.projects.find(item => item.id === projectDraft.id), values);
-      state.activeCompanyId = values.companyId;
+      state.activeCompanyId = projectDraft.companyId;
       persist('Podaci gradilišta su ažurirani.');
       projectDraft = null;
       render();
@@ -1876,7 +1878,8 @@ document.addEventListener('submit', event => {
       state.activeJournalId = existing.id;
       persist('Podaci građevinskog dnevnika su ažurirani.');
     } else {
-      const created = normalizeJournal({...values, id: uid(), entries: [], lastNumber: values.first - 1});
+      const company=projectCompany(owner);if(!company||company.archived){setStatus('Izaberite aktivnu firmu.');return;}
+      const created = normalizeJournal({...values, contractor:company.name,contractorAddress:company.address,contractorCity:company.city,id: uid(), entries: [], lastNumber: values.first - 1});
       owner.journals.push(created);
       state.activeCompanyId = owner.companyId;
       state.activeProjectId = owner.id;
@@ -1900,7 +1903,7 @@ document.addEventListener('change', async event => {
     state.activeProjectId = firstWithJournal?.id || firstProject?.id || null;
     state.activeJournalId = firstWithJournal?.journals[0]?.id || null;
     persist('');
-    render();
+    go('dashboard');
   } else if (target.id === 'activeJournalSelect') {
     const found = locateJournal(target.value);
     if (found) {
