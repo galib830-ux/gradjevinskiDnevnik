@@ -500,7 +500,7 @@ function render() {
   renderContextBar();
   const view = $('view');
   if(!state.companies.length && tab!=='admin'){
-    tab='companies';companyDraft={};
+    tab='companies';companyDraft={...(window.SmartCloud.offerCompany||{})};
     view.innerHTML='<section class="panel"><h1>Dobro došli u Smart Dnevnik</h1><p>Unesite podatke firme koja će koristiti vašu licencu. Za kasniju promenu potrebna je saglasnost administratora.</p></section>'+renderCompanyForm(companyDraft);
     return;
   }
@@ -624,7 +624,7 @@ function renderCompanies() {
 }
 function renderCompanyForm(company) {
  const first=!state.companies.length;
- return `<form id="companyForm" class="panel form-panel" novalidate><h2>${first?'Početno podešavanje firme':'Dodavanje firme'}</h2><p class="muted">Podaci se vezuju za licencu i ne mogu se menjati bez odobrenja administratora.</p><div class="grid"><label><span>Poslovno ime *</span><input name="name" maxlength="250" required></label><label><span>Adresa sedišta *</span><input name="address" maxlength="250" required></label><label><span>Mesto *</span><input name="city" maxlength="150" required></label><label><span>PIB *</span><input name="pib" inputmode="numeric" pattern="[0-9]{9}" maxlength="9" required></label><label><span>Matični broj *</span><input name="regNumber" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" required></label></div><div class="actions"><button type="submit" class="primary">Sačuvaj i nastavi</button>${first?'':'<button type="button" data-act="cancelForms">Otkaži</button>'}</div></form>`;
+ return `<form id="companyForm" class="panel form-panel" novalidate><h2>${first?'Početno podešavanje firme':'Dodavanje firme'}</h2><p class="muted">Podaci se vezuju za licencu i ne mogu se menjati bez odobrenja administratora.</p><div class="grid"><label><span>Poslovno ime *</span><input name="name" value="${esc(company?.name||'')}" maxlength="250" required></label><label><span>Adresa sedišta *</span><input name="address" value="${esc(company?.address||'')}" maxlength="250" required></label><label><span>Mesto *</span><input name="city" value="${esc(company?.city||'')}" maxlength="150" required></label><label><span>PIB *</span><input name="pib" value="${esc(company?.pib||'')}" inputmode="numeric" pattern="[0-9]{9}" maxlength="9" required></label><label><span>Matični broj *</span><input name="regNumber" value="${esc(company?.regNumber||'')}" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" required></label></div><div class="actions"><button type="submit" class="primary">Sačuvaj i nastavi</button>${first?'':'<button type="button" data-act="cancelForms">Otkaži</button>'}</div></form>`;
 }
 
 function renderInvestors() {
