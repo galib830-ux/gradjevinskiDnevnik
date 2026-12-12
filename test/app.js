@@ -349,8 +349,13 @@ function activeProject() {
   return state.projects.find(project => project.id === state.activeProjectId) || null;
 }
 
+function companyLimit(){return Math.max(1,Number(window.SmartCloud.profile?.company_limit)||1);}
+function activeCompanyCount(){return state.companies.filter(c=>!c.archived).length;}
+function companyReadOnly(company=activeCompany()){return !!company?.archived;}
+function companyCanAdd(){return activeCompanyCount()<companyLimit();}
+function companyNameValid(company){return !!(company.name?.trim()&&company.address?.trim()&&company.city?.trim()&&/^[0-9]{9}$/.test(company.pib||'')&&/^[0-9]{8}$/.test(company.regNumber||''));}
 function activeCompany() {
-  return state.companies.find(company => company.id === state.activeCompanyId) || state.companies[0] || null;
+  return state.companies.find(company => company.id === state.activeCompanyId) || state.companies.find(c=>!c.archived) || state.companies[0] || null;
 }
 
 function projectCompany(project) {
@@ -436,6 +441,7 @@ function previousEntryFor(journal, number) {
 }
 
 function go(nextTab) {
+  if(nextTab==='new'&&companyReadOnly()){setStatus('Arhivirana firma je dostupna samo za pregled.');return;}
   if(nextTab==='settings'&&tab!=='settings')settingsPage='';
   if(nextTab==='admin'&&!window.SmartCloud.profile?.is_admin)return;
   if(nextTab==='entries'&&['dashboard','journals','backup','projects'].includes(tab))journalReturnTab=tab;
@@ -491,6 +497,11 @@ function render() {
   renderNavigation();
   renderContextBar();
   const view = $('view');
+  if(!state.companies.length && tab!=='admin'){
+    tab='companies';companyDraft={};
+    view.innerHTML='<section class="panel"><h1>Dobro došli u Smart Dnevnik</h1><p>Unesite podatke firme koja će koristiti vašu licencu. Za kasniju promenu potrebna je saglasnost administratora.</p></section>'+renderCompanyForm(companyDraft);
+    return;
+  }
   const project = activeProject();
   const journal = activeJournal();
   if (tab === 'dashboard') view.innerHTML = renderDashboard();
@@ -510,6 +521,11 @@ function render() {
   else if(tab==='trash') view.innerHTML=renderTrash();
   else if(tab==='admin'){view.innerHTML=homeBackButton()+'<div id="adminPageHost"></div>';if(window.SmartCloud.profile?.is_admin)void window.smartShowAdmin?.($('adminPageHost'));else $('adminPageHost').textContent='Nemate pristup administraciji.';}
   if(['master','companies','investors','projects','settings','help','trash','copies'].includes(tab))view.insertAdjacentHTML('afterbegin',homeBackButton());
+  if(companyReadOnly() && ['dashboard','journals','backup','projects','investors','entries','preview','print','trash'].includes(tab)){
+    view.insertAdjacentHTML('afterbegin','<p class="warning no-print">Arhivirana firma — dnevnici su dostupni samo za pregled i preuzimanje.</p>');
+    view.querySelectorAll('button[data-go="new"],button[data-act]').forEach(b=>{if(b.dataset.go==='new'||!['diaryDrill','diaryLevel','openJournal','continueDiary','diaryPrint','diaryPdf','viewEntry','downloadEntry','exportZip','exportData','toggleSheetFullscreen','showSamplePdf','print','share','download'].includes(b.dataset.act))b.disabled=true;});
+    if(['projects','investors'].includes(tab))view.querySelectorAll('form input,form select,form button').forEach(e=>e.disabled=true);
+  }
   if ($('journalForm')?.elements.companyName) updateUnifiedChoices($('journalForm'), '');
   updateDateHint();
   if(tab==='new')initPdfLineLimits();
@@ -542,11 +558,13 @@ function renderNavigation(){
  const name=window.SmartCloud.displayName||'Korisnik';
  const initials=String(name).trim().split(/\s+/).slice(0,2).map(x=>x[0]?.toUpperCase()||'').join('')||'K';
  const item=(key,label,icon)=>'<button type="button" data-go="'+key+'" class="'+(activeTab===key?'active':'')+'"'+(activeTab===key?' aria-current="page"':'')+'>'+navIcon(icon||key)+'<span>'+label+'</span></button>';
- $('primaryNav').innerHTML='<button type="button" data-act="quickNewJournal" class="nav-new">'+pageIcon('plus')+'<span>Novi dnevnik</span></button><div class="nav-section-label">Radni prostor</div>'+item('dashboard','Radna površina')+item('journals','Moji dnevnici')+item('backup','Arhiva','archive')+item('copies','Rezervne kopije','database')+item('master','Matični podaci','database')+'<div class="nav-section-label nav-management">Upravljanje</div>'+item('settings','Podešavanja')+(admin?item('admin','Upravljanje korisnicima','investors'):'')+'<div class="nav-footer"><div class="nav-profile"><span class="nav-avatar" aria-hidden="true">'+esc(initials)+'</span><span class="nav-profile-name"><strong>'+esc(name)+'</strong><small>'+(admin?'Administrator':'Korisnik')+'</small></span></div><button type="button" data-account="accountLogout">'+navIcon('logout')+'<span>Odjavi se</span></button></div>';
+ const company=activeCompany();
+ const switcher=state.companies.length>1?'<label class="muted">Aktivna firma<select id="activeCompanySelect" aria-label="Aktivna firma">'+state.companies.map(c=>'<option value="'+esc(c.id)+'"'+(c.id===company?.id?' selected':'')+'>'+esc(c.name)+(c.archived?' (arhiva)':'')+'</option>').join('')+'</select></label>':(company?'<div class="nav-section-label">'+esc(company.name)+'</div>':'');
+ $('primaryNav').innerHTML=switcher+'<button type="button" data-act="quickNewJournal" class="nav-new">'+pageIcon('plus')+'<span>Novi dnevnik</span></button><div class="nav-section-label">Radni prostor</div>'+item('dashboard','Radna površina')+item('journals','Moji dnevnici')+item('backup','Arhiva','archive')+item('copies','Rezervne kopije','database')+item('master','Matični podaci','database')+'<div class="nav-section-label nav-management">Upravljanje</div>'+item('settings','Podešavanja')+(admin?item('admin','Upravljanje korisnicima','investors'):'')+'<div class="nav-footer"><div class="nav-profile"><span class="nav-avatar" aria-hidden="true">'+esc(initials)+'</span><span class="nav-profile-name"><strong>'+esc(name)+'</strong><small>'+(admin?'Administrator':'Korisnik')+'</small></span></div><button type="button" data-account="accountLogout">'+navIcon('logout')+'<span>Odjavi se</span></button></div>';
 }
 function renderMasterData() {
-  return '<section class="panel"><div class="page-heading"><div><h1>Matični podaci</h1><p class="muted">Izvođači, investitori i objekti na jednom mestu.</p></div></div><div class="master-data-grid">' +
-    [['companies','Izvođači','Podaci o vašim firmama.'],['investors','Investitori','Investitori povezani sa izabranom firmom.'],['projects','Objekti','Objekti i gradilišta za vaše dnevnike.']].map(([key,label,description])=>`<button type="button" class="master-card" data-go="${key}">${navIcon(key)}<strong>${label}</strong><span>${description}</span></button>`).join('')+'</div></section>';
+  return '<section class="panel"><div class="page-heading"><div><h1>Matični podaci</h1><p class="muted">Investitori i objekti aktivne firme na jednom mestu.</p></div></div><div class="master-data-grid">' +
+    [['investors','Investitori','Investitori povezani sa izabranom firmom.'],['projects','Objekti','Objekti i gradilišta za vaše dnevnike.']].map(([key,label,description])=>`<button type="button" class="master-card" data-go="${key}">${navIcon(key)}<strong>${label}</strong><span>${description}</span></button>`).join('')+'</div></section>';
 }
 
 function renderContextBar() {
@@ -587,26 +605,24 @@ function dashboardRow({project,journal}){
  return '<article class="dash-diary-row"><button type="button" class="dash-diary-open" data-act="openJournal" data-id="'+id+'">'+dashTradeIcon(journal)+'<span class="dash-diary-name"><strong>'+esc(dashInvestor(project,journal))+'</strong><small class="dash-diary-title">'+esc(journal.title)+'</small><small class="dash-object">'+dashIcon('pin')+'<span>'+esc(project.name)+(archived?' · Arhiviran':'')+'</span></small></span></button><span class="dash-list-count">'+dashIcon('file')+'<span>'+dashCount(journal)+'</span></span><span class="dash-modified">'+formatDate((journal.updatedAt||journal.start||'').slice(0,10))+'</span><div class="dash-row-actions"><details class="entry-menu dash-diary-menu"><summary aria-label="Opcije dnevnika">'+pageIcon('more')+'</summary><div class="entry-menu-items"><button type="button" data-act="favoriteDiary" data-id="'+id+'">'+(journal.favorite?'★ Ukloni iz omiljenih':'☆ Dodaj u omiljene')+'</button><button type="button" data-act="openJournal" data-id="'+id+'">'+pageIcon('eye')+' Pregledaj listove</button><button type="button" data-act="diaryPrint" data-id="'+id+'" '+(journal.entries.length?'':'disabled')+'>'+pageIcon('print')+' Štampa</button><button type="button" data-act="diaryPdf" data-id="'+id+'" '+(journal.entries.length?'':'disabled')+'>'+pageIcon('download')+' PDF</button><button type="button" data-act="editJournal" data-id="'+id+'">'+pageIcon('edit')+' Podaci dnevnika</button><button type="button" data-act="archiveDiary" data-id="'+id+'">'+(archived?'Vrati iz arhive':'Arhiviraj')+'</button></div></details></div></article>';
 }
 function renderDashboard(){
- const journals=allJournals(),active=journals.filter(x=>x.journal.status!=='finished'),query=dashboardSearch.trim().toLocaleLowerCase('sr-Latn');
+ const journals=allJournals(activeCompany()?.id),active=journals.filter(x=>x.journal.status!=='finished'),query=dashboardSearch.trim().toLocaleLowerCase('sr-Latn');
  const ranked=[...active].sort((a,b)=>journalActivity(b.journal).localeCompare(journalActivity(a.journal)));
  const found=query?[...journals].filter(({project,journal})=>[journal.title,journal.trade,journal.contract,project.name,dashInvestor(project,journal),projectCompany(project)?.name].join(' ').toLocaleLowerCase('sr-Latn').includes(query)).sort((a,b)=>journalActivity(b.journal).localeCompare(journalActivity(a.journal))):ranked.slice(0,4);
  const featured=!query?ranked[0]:null;
  const favorites=active.filter(x=>x.journal.favorite);
- const stats=[['Aktivni dnevnici',active.length,'layers'],['Objekti',state.projects.length,'building'],['Listovi',journals.reduce((n,x)=>n+x.journal.entries.length,0),'file'],['Arhivirani',journals.length-active.length,'archive']];
+ const stats=[['Aktivni dnevnici',active.length,'layers'],['Objekti',state.projects.filter(p=>p.companyId===activeCompany()?.id).length,'building'],['Listovi',journals.reduce((n,x)=>n+x.journal.entries.length,0),'file'],['Arhivirani',journals.length-active.length,'archive']];
  const person=window.SmartCloud.fullName||window.SmartCloud.displayName||'';
  const feature=featured?'<section class="panel dash-feature"><div class="dash-feature-top"><h2>Nastavi gde si stao</h2>'+favoriteButton(featured.journal)+'</div><div class="dash-feature-body">'+dashTradeIcon(featured.journal)+'<div class="dash-feature-info"><h3>'+esc(dashInvestor(featured.project,featured.journal))+'</h3><p>'+esc(featured.journal.title)+'</p><small class="dash-object">'+dashIcon('pin')+'<span>'+esc(featured.project.name)+'</span></small><small class="dash-feature-count">'+dashIcon('file')+dashCount(featured.journal)+'</small></div><button type="button" class="primary" data-act="continueDiary" data-id="'+esc(featured.journal.id)+'">'+pageIcon('edit')+' Nastavi</button></div></section>':'';
  return '<div class="smart-dashboard dash-refresh dash-compact"><div class="dash-greeting"><p>Dobrodošli,</p><h1>'+esc(person||'Radna površina')+'</h1>'+(person?'<small>Radna površina</small>':'')+'</div><section class="stats-grid" aria-label="Statistika naloga">'+stats.map(([label,value,icon])=>'<article class="stat-card">'+dashIcon(icon)+'<strong>'+value+'</strong><small>'+label+'</small></article>').join('')+'</section><div class="dash-quick-actions"><button type="button" class="primary" data-act="quickNewJournal">'+pageIcon('plus')+' Novi dnevnik</button><button type="button" data-go="journals">'+dashIcon('folder')+' Moji dnevnici</button></div>'+feature+'<div class="dash-search"><label>'+dashIcon('search')+'<input id="dashboardSearch" aria-label="Pretraga dnevnika" type="search" value="'+esc(dashboardSearch)+'" placeholder="Pretraga dnevnika (investitor, objekat...)"></label></div><section class="panel dash-recent"><div class="page-heading"><h2>'+(query?'Rezultati pretrage':'Poslednje korišćeni dnevnici')+'</h2><button type="button" data-go="journals">Svi dnevnici ›</button></div>'+(found.length?'<div class="dash-table-head"><span>Investitor / Dnevnik / Objekat</span><span>Listovi</span><span>Poslednja izmena</span><span></span></div><div class="dash-diary-list">'+found.map(dashboardRow).join('')+'</div>':'<div class="empty">'+(query?'Nema rezultata pretrage.':'Kreirajte svoj prvi dnevnik.')+'</div>')+'</section>'+(!query&&favorites.length?'<section class="panel dash-favorites"><div class="page-heading"><h2>Omiljeni dnevnici</h2></div><div class="dash-diary-list">'+favorites.map(dashboardRow).join('')+'</div></section>':'')+'</div>';
 }
 
 function renderCompanies() {
-  return `<section class="panel"><div class="page-heading"><div><p class="eyebrow">Organizacija</p><h1>Moje firme</h1><p class="muted">Svaka firma ima svoje investitore, gradilišta i dnevnike.</p></div><button type="button" class="primary" data-act="addCompany">Nova firma</button></div>
-    <div class="table-card"><table class="data-table"><thead><tr><th>Naziv</th><th>Mesto</th><th>Investitori</th><th>Gradilišta</th><th>Radnje</th></tr></thead><tbody>
-      ${state.companies.map(company => `<tr><td><strong>${esc(company.name)}</strong>${company.id === state.activeCompanyId ? ' <span class="pill">Aktivna</span>' : ''}</td><td>${esc(company.city || '—')}</td><td>${state.investors.filter(item => item.companyId === company.id).length}</td><td>${state.projects.filter(item => item.companyId === company.id).length}</td><td><div class="list-actions"><button type="button" data-act="activateCompany" data-id="${company.id}">Izaberi</button><button type="button" data-act="editCompany" data-id="${company.id}">Izmeni</button><button type="button" class="danger" data-act="deleteCompany" data-id="${company.id}">Obriši</button></div></td></tr>`).join('') || '<tr><td colspan="5">Nema firmi.</td></tr>'}
-    </tbody></table></div></section>${companyDraft ? renderCompanyForm(companyDraft) : ''}`;
+  const count=activeCompanyCount(),limit=companyLimit();
+  return `<section class="panel"><div class="page-heading"><div><p class="eyebrow">Moja licenca</p><h1>Moje firme</h1><p class="muted">Aktivne firme: ${count} / ${limit}. Dodatne firme se odobravaju nakon uplate.</p></div><button type="button" class="primary" data-act="${companyCanAdd()?'addCompany':'requestExpand'}">${companyCanAdd()?'Dodaj firmu':'Proširi licencu'}</button></div><p class="muted">${window.SmartCloud.profile?.extra_company_price_rsd==null?'Cena proširenja po dogovoru.':'Dodatna firma: '+esc(window.SmartCloud.profile.extra_company_price_rsd)+' RSD mesečno.'}</p><div class="table-card"><table class="data-table"><thead><tr><th>Firma</th><th>Identifikacija</th><th>Status</th><th>Radnje</th></tr></thead><tbody>${state.companies.map(c=>`<tr><td><strong>${esc(c.name)}</strong><br>${esc(c.address)} · ${esc(c.city)}</td><td>PIB: ${esc(c.pib||'—')}<br>MB: ${esc(c.regNumber||'—')}</td><td>${c.archived?'Arhivirana':'Aktivna'}</td><td><div class="list-actions"><button data-act="activateCompany" data-id="${esc(c.id)}">Izaberi</button>${c.archived?'':`<button data-act="requestChange" data-id="${esc(c.id)}">Zatraži promenu</button><button data-act="requestSuccessor" data-id="${esc(c.id)}">PR → DOO / naslednik</button><button data-act="requestArchive" data-id="${esc(c.id)}">Zatraži arhiviranje</button>`}</div></td></tr>`).join('')}</tbody></table></div><button type="button" data-act="licenseHistory">Zahtevi i istorija promena</button></section>${companyDraft?renderCompanyForm(companyDraft):''}`;
 }
-
 function renderCompanyForm(company) {
-  return `<form id="companyForm" class="panel form-panel" novalidate><div class="page-heading"><div><p class="eyebrow">${company.id ? 'Izmena firme' : 'Nova firma'}</p><h2>Podaci firme</h2></div></div><div class="grid"><label><span>Naziv firme <b class="required">*</b></span><input name="name" required value="${esc(company.name || '')}"></label><label><span>Adresa</span><input name="address" value="${esc(company.address || '')}"></label><label><span>Mesto</span><input name="city" value="${esc(company.city || '')}"></label></div><div class="actions"><button type="submit" class="primary">Sačuvaj firmu</button><button type="button" data-act="cancelForms">Otkaži</button></div></form>`;
+ const first=!state.companies.length;
+ return `<form id="companyForm" class="panel form-panel" novalidate><h2>${first?'Početno podešavanje firme':'Dodavanje firme'}</h2><p class="muted">Podaci se vezuju za licencu i ne mogu se menjati bez odobrenja administratora.</p><div class="grid"><label><span>Poslovno ime *</span><input name="name" maxlength="250" required></label><label><span>Adresa sedišta *</span><input name="address" maxlength="250" required></label><label><span>Mesto *</span><input name="city" maxlength="150" required></label><label><span>PIB *</span><input name="pib" inputmode="numeric" pattern="[0-9]{9}" maxlength="9" required></label><label><span>Matični broj *</span><input name="regNumber" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" required></label></div><div class="actions"><button type="submit" class="primary">Sačuvaj i nastavi</button>${first?'':'<button type="button" data-act="cancelForms">Otkaži</button>'}</div></form>`;
 }
 
 function renderInvestors() {
@@ -634,7 +650,7 @@ function browserRowLabels(project) {
 }
 function journalBrowserRows(archived, path = [], query = '') {
   const needle = query.trim().toLocaleLowerCase('sr-Latn');
-  return allJournals().filter(({project, journal}) =>
+  return allJournals(activeCompany()?.id).filter(({project, journal}) =>
     (journal.status === 'finished') === archived &&
     path.every((key, i) => browserRowKeys(project)[i] === key) &&
     (!needle || [...browserRowLabels(project), journal.title, journal.trade, journal.contract, journal.offer].join(' ').toLocaleLowerCase('sr-Latn').includes(needle)));
@@ -648,15 +664,17 @@ function hierarchyJournalCard(project,journal){
 function browserCount(n,one,few,many){return n+' '+(n%10===1&&n%100!==11?one:n%10>=2&&n%10<=4&&!(n%100>=12&&n%100<=14)?few:many);}
 function renderJournalBrowser(archived){
  const browser=journalBrowsers[archived?'backup':'journals'],title=archived?'Arhiva':'Moji dnevnici',all=journalBrowserRows(archived);
- while(browser.path.length&&!all.some(({project})=>browser.path.every((key,i)=>browserRowKeys(project)[i]===key)))browser.path.pop();
+ const company=activeCompany();
+ if(company && browser.path[0]!==company.id)browser.path=[company.id];
+ while(browser.path.length>1&&!all.some(({project})=>browser.path.every((key,i)=>browserRowKeys(project)[i]===key)))browser.path.pop();
  const rows=journalBrowserRows(archived,browser.path,browser.query);
  const example=all.find(({project})=>browser.path.every((key,i)=>browserRowKeys(project)[i]===key));
  const labels=example?browserRowLabels(example.project):[],level=browser.path.length;
  const heading=['Izvođači','Investitori','Objekti','Građevinski dnevnici'][level];
- const crumbs=[`<button type="button" data-act="diaryLevel" data-depth="0">${title}</button>`];
- browser.path.slice(0,-1).forEach((key,i)=>crumbs.push(`<span aria-hidden="true">›</span><button type="button" data-act="diaryLevel" data-depth="${i+1}">${esc(labels[i])}</button>`));
- const back=level?`data-act="diaryLevel" data-depth="${level-1}"`:'data-go="dashboard"';
- const backLabel=level===0?'Radna površina':level===1?title:labels[level-2];
+ const crumbs=[`<button type="button" data-act="diaryLevel" data-depth="1">${title}</button>`];
+ browser.path.slice(1,-1).forEach((key,i)=>crumbs.push(`<span aria-hidden="true">›</span><button type="button" data-act="diaryLevel" data-depth="${i+2}">${esc(labels[i+1])}</button>`));
+ const back=level>1?`data-act="diaryLevel" data-depth="${level-1}"`:'data-go="dashboard"';
+ const backLabel=level<=1?'Radna površina':level===2?title:labels[level-2];
  let cards='',count=0;
  if(level===3){cards=rows.map(({project,journal})=>hierarchyJournalCard(project,journal)).join('');count=rows.length;}
  else{
@@ -671,8 +689,8 @@ function renderJournalBrowser(archived){
  }
  const total=level===0?browserCount(count,'firma','firme','firmi'):level===1?browserCount(count,'investitor','investitora','investitora'):level===2?browserCount(count,'objekat','objekta','objekata'):browserCount(count,'dnevnik','dnevnika','dnevnika');
  return `<section class="panel diary-browser browser-compact"><div class="browser-top-nav"><button type="button" class="browser-back" ${back}><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7M5 12h14"/></svg><span>${esc(backLabel)}</span></button>${level?homeBackButton():''}</div>
- <div class="browser-heading"><h1>${esc(level?labels[level-1]:title)}</h1><p class="muted">${level===0?(archived?'Završeni dnevnici sa sačuvanim listovima.':'Organizujte i pregledajte svoje dnevnike.'):['','Izvođač','Investitor','Objekat'][level]+' · '+total}</p></div>
- ${level>1?`<nav class="diary-breadcrumb" aria-label="Putanja dnevnika">${crumbs.join('')}</nav>`:''}
+ <div class="browser-heading"><h1>${esc(level>1?labels[level-1]:title)}</h1><p class="muted">${level<=1?(archived?'Završeni dnevnici sa sačuvanim listovima.':'Organizujte i pregledajte svoje dnevnike.'):['','Izvođač','Investitor','Objekat'][level]+' · '+total}</p></div>
+ ${level>2?`<nav class="diary-breadcrumb" aria-label="Putanja dnevnika">${crumbs.join('')}</nav>`:''}
  ${archived?'':'<button type="button" class="primary browser-new" data-act="quickNewJournal">'+pageIcon('plus')+' Novi dnevnik</button>'}
  <label class="browser-search">${dashIcon('search')}<input id="diarySearch" type="search" aria-label="Pretraži dnevnike" placeholder="Pretraži dnevnike..." value="${esc(browser.query)}"></label>
  <div class="browser-list-title"><h2>${heading}</h2><small>${total}</small></div>
@@ -720,6 +738,7 @@ function renderSettings(){
  const toggle=(key,label,description)=>`<label class="settings-toggle"><span><strong>${label}</strong><small>${description}</small></span><input type="checkbox" role="switch" data-setting="${key}" ${state.settings[key]?'checked':''}></label>`;
 
  const categories={
+ license: ['Moja licenca','Podaci firme, broj firmi i proširenje',renderCompanies()],
  profile: ['Moj profil','Lični podaci i lozinka',`<p><strong>${esc(window.SmartCloud.displayName)}</strong></p><p class="muted">${esc(window.SmartCloud.email||'')}</p><div class="settings-account-actions"><button type="button" data-account="accountProfile">Izmeni ime i prezime</button><button type="button" data-account="accountPassword">Promeni lozinku</button></div>`],
  diary: ['Podešavanja dnevnika','Radni dani i automatski prenos podataka',toggle('skipSaturday','Preskači subotu','Automatski predloženi datumi novih listova.')+toggle('skipSunday','Preskači nedelju','Datum uvek možete ručno promeniti.')+toggle('copyHours','Prenosi radno vreme','Preuzmi smene sa prethodnog lista; inače koristi 08:00–16:00 za prvu smenu.')+toggle('copyStaff','Prenosi broj radnika','Preuzmi radnike i mehanizaciju sa prethodnog lista.')],
  pdf: ['PDF i štampanje','Naslovna strana i boja obrasca',toggle('cover','Naslovna strana celog dnevnika','Samo pri izvozu ili štampi celog dnevnika.')+toggle('monochrome','Crno-bela štampa','Ukloni žutu pozadinu iz tabele radnika.')+'<p class="muted">Za štampanje bez datuma i naziva pregledača isključite Headers and footers u prozoru za štampu.</p>'],
@@ -734,7 +753,7 @@ function renderSettings(){
  const [title,desc,content]=categories[settingsPage];
  return '<section class="panel settings-panel settings-refined"><button type="button" class="workspace-back" data-act="openSettingsPage" data-key=""><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7M5 12h14"/></svg>Podešavanja</button><div class="setting-page-heading"><h1>'+title+'</h1><p class="muted">'+desc+'</p></div><div class="setting-detail-content">'+content+'</div>'+(['diary','pdf','appearance'].includes(settingsPage)?'<div class="setting-save-note">'+settingsIcon('sync')+'<small>Podešavanja se automatski čuvaju.</small></div>':'')+'</section>';
  }
- return '<section class="panel settings-panel settings-refined"><div class="setting-page-heading"><h1>Podešavanja</h1><p class="muted">Prilagodite aplikaciju svom načinu rada.</p></div><div class="setting-list"><button type="button" class="setting-nav-row setting-profile-row" data-act="openSettingsPage" data-key="profile"><span class="setting-profile-avatar">'+esc(initials)+'</span><span class="setting-nav-text"><strong>'+esc(name)+'</strong><small>Moj profil · '+(window.SmartCloud.profile?.is_admin?'Administrator':'Korisnik')+'</small></span><span class="setting-nav-chevron" aria-hidden="true">›</span></button></div><div class="setting-section-label">Aplikacija</div><div class="setting-list">'+['diary','pdf','appearance','sync'].map(item).join('')+'</div><div class="setting-section-label">Podrška</div><div class="setting-list">'+item('support')+'</div><button type="button" class="settings-logout" data-account="accountLogout">'+navIcon('logout')+' Odjavi se</button></section>';
+ return '<section class="panel settings-panel settings-refined"><div class="setting-page-heading"><h1>Podešavanja</h1><p class="muted">Prilagodite aplikaciju svom načinu rada.</p></div><div class="setting-list"><button type="button" class="setting-nav-row setting-profile-row" data-act="openSettingsPage" data-key="profile"><span class="setting-profile-avatar">'+esc(initials)+'</span><span class="setting-nav-text"><strong>'+esc(name)+'</strong><small>Moj profil · '+(window.SmartCloud.profile?.is_admin?'Administrator':'Korisnik')+'</small></span><span class="setting-nav-chevron" aria-hidden="true">›</span></button></div><div class="setting-section-label">Aplikacija</div><div class="setting-list">'+['license','diary','pdf','appearance','sync'].map(item).join('')+'</div><div class="setting-section-label">Podrška</div><div class="setting-list">'+item('support')+'</div><button type="button" class="settings-logout" data-account="accountLogout">'+navIcon('logout')+' Odjavi se</button></section>';
 }
 
 function renderProjects() {
@@ -775,7 +794,7 @@ function findNamed(rows, value) {
   return rows.find(row => entityName(row.name) === entityName(value));
 }
 function unifiedChoices(values) {
-  const company = findNamed(state.companies, values.companyName);
+  const company = activeCompany() && !companyReadOnly() ? activeCompany() : null;
   const investors = company ? state.investors.filter(item => item.companyId === company.id) : [];
   const investor = findNamed(investors, values.investorName);
   const projects = company && investor ? state.projects.filter(item => item.companyId === company.id && item.investorId === investor.id) : [];
@@ -791,7 +810,7 @@ function renderJournalForm(draft) {
   const values = {companyName:company?.name || '',investorName:investor?.name || project?.investor || '',projectName:project?.name || ''};
   const choices = unifiedChoices(values);
   const fields = '<div class="grid">' +
-    field('Izvođač', 'companyName', values.companyName, 'diaryCompanies', true) +
+    '<label><span>Izvođač *</span><input name="companyName" value="'+esc(values.companyName)+'" readonly required></label>' +
     field('Investitor', 'investorName', values.investorName, 'diaryInvestors', true) +
     field('Adresa investitora', 'investorAddress', investor?.address) +
     field('Mesto investitora', 'investorCity', investor?.city) +
@@ -821,7 +840,8 @@ function createUnifiedJournal(values) {
     if (!entityName(values[key])) throw new Error('Popunite izvođača, investitora, objekat i naziv dnevnika.');
   }
   const choices = unifiedChoices(values);
-  const company = choices.company || normalizeCompany({id:uid(),name:values.companyName.trim()});
+  const company = choices.company;
+  if(!company||entityName(values.companyName)!==entityName(company.name))throw new Error('Dnevnik mora pripadati aktivnoj registrovanoj firmi.');
   const investor = choices.investor || normalizeInvestor({id:uid(),companyId:company.id,name:values.investorName.trim(),address:values.investorAddress,city:values.investorCity});
   const project = choices.project || normalizeProject({id:uid(),companyId:company.id,investorId:investor.id,investor:investor.name,name:values.projectName.trim(),location:values.projectLocation,journals:[]});
   if(choices.project&&!project.location)project.location=values.projectLocation||'';
@@ -829,7 +849,7 @@ function createUnifiedJournal(values) {
   const fields = {};
   for (const key of ['title','trade','keeper','responsible','supervision','designer','start','first','status','note']) fields[key] = values[key];
   const journal = normalizeJournal({...fields,id:uid(),contractor:company.name,contractorAddress:company.address,contractorCity:company.city,investorName:investor.name,investorAddress:investor.address,investorCity:investor.city,entries:[],lastNumber:Math.max(1,Number(values.first)||1)-1});
-  if (!choices.company) state.companies.push(company);
+
   if (!choices.investor) state.investors.push(investor);
   if (!choices.project) state.projects.push(project);
   project.journals.push(journal);
@@ -842,7 +862,7 @@ function renderJournalDetails(draft) {
   return `<form id="journalForm" class="panel form-panel" data-project="${draft.projectId}" novalidate><div class="page-heading"><div><p class="eyebrow">${journal.id ? 'Izmena dnevnika' : 'Novi građevinski dnevnik'}</p><h2>Posebni podaci dnevnika</h2><p class="muted">Ovi podaci mogu biti drugačiji za svaki dnevnik na istom gradilištu.</p></div></div><div class="grid">
     <label><span>Naziv dnevnika <b class="required">*</b></span><input name="title" required value="${esc(journal.title || '')}" placeholder="npr. Dnevnik sprinkler instalacija"></label>
     <label><span>Vrsta radova</span><select name="trade">${TRADE_OPTIONS.map(option => `<option value="${esc(option)}"${option === journal.trade ? ' selected' : ''}>${esc(option)}</option>`).join('')}</select></label>
-    <label><span>Izvođač radova</span><input name="contractor" value="${esc(journal.contractor || '')}"></label>${journal.id?`<label><span>Investitor</span><input name="investorName" value="${esc(journal.investorName??investor?.name??owner?.investor??'')}"></label><label><span>Adresa investitora</span><input name="investorAddress" value="${esc(journal.investorAddress??investor?.address??'')}"></label><label><span>Mesto investitora</span><input name="investorCity" value="${esc(journal.investorCity??investor?.city??'')}"></label>`:""}
+    <label><span>Izvođač radova</span><input name="contractor" readonly value="${esc(journal.contractor || '')}"></label>${journal.id?`<label><span>Investitor</span><input name="investorName" value="${esc(journal.investorName??investor?.name??owner?.investor??'')}"></label><label><span>Adresa investitora</span><input name="investorAddress" value="${esc(journal.investorAddress??investor?.address??'')}"></label><label><span>Mesto investitora</span><input name="investorCity" value="${esc(journal.investorCity??investor?.city??'')}"></label>`:""}
     <label><span>Vodi dnevnik (ime i prezime)</span><input name="keeper" value="${esc(journal.keeper || '')}"></label>
     <label><span>Odgovorni izvođač radova</span><input name="responsible" value="${esc(journal.responsible || '')}"></label>
     <label><span>Stručni nadzor</span><input name="supervision" value="${esc(journal.supervision || '')}"></label>
@@ -1448,14 +1468,19 @@ document.addEventListener('click', event => {
   const journal = activeJournal();
 
   if(action==='exportZip'){void exportZipArchive();return;}
-  if(action==='openSettingsPage'&&tab==='settings'){settingsPage=['profile','diary','pdf','sync','support','appearance'].includes(button.dataset.key)?button.dataset.key:'';render();window.scrollTo({top:0,behavior:'instant'});return;}
+  if(action==='openSettingsPage'&&tab==='settings'){settingsPage=['license','profile','diary','pdf','sync','support','appearance'].includes(button.dataset.key)?button.dataset.key:'';render();window.scrollTo({top:0,behavior:'instant'});return;}
   if(action==='toggleSheetFullscreen'){const view=document.querySelector('.sheet-preview-compact');if(view){const on=view.classList.toggle('sheet-fullscreen');view.querySelector('.sheet-fullscreen-top button')?.focus({preventScroll:true});if(!on)view.querySelector('.sheet-preview-actions [data-act="toggleSheetFullscreen"]')?.focus({preventScroll:true});window.dispatchEvent(new Event('resize'));}return;}
   if(action==='supportSubmit'){window.smartSupport?.();return;}
   if(action==='startTutorial'){showTutorial();return;}
   if(action==='showNews'){showNews();return;}
   if(action==='restoreTrash'){restoreTrash(id);return;}
   if(action==='favoriteDiary'){const found=locateJournal(id);if(found){found.journal.favorite=!found.journal.favorite;persist('');render();}return;}
+  if(['requestExpand','requestChange','requestSuccessor','requestArchive','licenseHistory'].includes(action)){
+    window.smartCompanyRequest?.(action,state.companies.find(c=>c.id===id)||null);return;
+  }
+  if(companyReadOnly() && !['activateCompany','addCompany','cancelForms','openSettingsPage','diaryDrill','diaryLevel','openJournal','continueDiary','diaryPrint','diaryPdf','viewEntry','downloadEntry','exportZip','exportData','toggleSheetFullscreen','showSamplePdf','print','share','download','supportSubmit','licenseHistory','requestExpand','startTutorial','showNews'].includes(action)){setStatus('Arhivirana firma je dostupna samo za pregled.');return;}
   if (action === 'quickNewJournal' || action === 'addJournal') {
+    if(!activeCompany()){go('companies');return;}
     go('journals');
     journalDraft = {projectId: action === 'addJournal' ? button.dataset.project : '', journal:{start:nextBusinessDate(today()),first:1,status:'active',trade:TRADE_OPTIONS[0]}};
     render();
@@ -1480,7 +1505,7 @@ document.addEventListener('click', event => {
       render();
       return;
     }
-    found.journal.lastUsedAt = new Date().toISOString();
+    if(!companyReadOnly(projectCompany(found.project)))found.journal.lastUsedAt = new Date().toISOString();
     state.activeProjectId = found.project.id;
     state.activeCompanyId = found.project.companyId;
     state.activeJournalId = found.journal.id;
@@ -1494,13 +1519,12 @@ document.addEventListener('click', event => {
     }
     return;
   } else if (action === 'addCompany') {
+    if(!companyCanAdd()){window.smartCompanyRequest?.('requestExpand',null);return;}
     companyDraft = {};
     render();
     window.setTimeout(() => $('companyForm')?.scrollIntoView({behavior: 'smooth'}), 40);
   } else if (action === 'editCompany') {
-    companyDraft = {...state.companies.find(company => company.id === id)};
-    render();
-    window.setTimeout(() => $('companyForm')?.scrollIntoView({behavior: 'smooth'}), 40);
+    window.smartCompanyRequest?.('requestChange',state.companies.find(c=>c.id===id));return;
   } else if (action === 'activateCompany') {
     state.activeCompanyId = id;
     const firstProject = state.projects.find(item => item.companyId === id);
@@ -1510,14 +1534,7 @@ document.addEventListener('click', event => {
     persist('Aktivna firma je promenjena.');
     go('dashboard');
   } else if (action === 'deleteCompany') {
-    const hasData = state.investors.some(item => item.companyId === id) || state.projects.some(item => item.companyId === id);
-    if (hasData) setStatus('Firmu nije moguće obrisati dok ima investitore ili gradilišta.');
-    else if (window.confirm('Obrisati ovu firmu?')) {
-      state.companies = state.companies.filter(company => company.id !== id);
-      if (state.activeCompanyId === id) state.activeCompanyId = state.companies[0]?.id || null;
-      persist('Firma je obrisana.');
-      render();
-    }
+    setStatus('Firmu nije moguće obrisati. Zatražite arhiviranje.');return;
   } else if (action === 'addInvestor') {
     if(!state.companies.length){go('companies');companyDraft={};render();setStatus('Prvo unesite svoju firmu ili kreirajte Novi dnevnik.');return;}
     investorDraft = {companyId: state.activeCompanyId};
@@ -1755,7 +1772,8 @@ document.addEventListener('click', event => {
     else setStatus('Redovno pravite rezervnu kopiju.');
   } else if (action === 'clearAll') {
     if (window.confirm('Obrisati sva gradilišta, sve dnevnike i sve strane iz vašeg naloga i baze?') && window.confirm('Ova radnja se ne može poništiti bez rezervne kopije. Nastaviti?')) {
-      state = normalizeState({projects: []});
+      if(state.companies.some(c=>c.archived)){setStatus('Arhivirana evidencija ne može se brisati.');return;}
+      state = normalizeState({projects: [],companies:state.companies,activeCompanyId:state.activeCompanyId});
       persist('Podaci naloga su obrisani.');
       go('projects');
       setStatus('Evidencija naloga je obrisana; proverite status sinhronizacije.');
@@ -1767,6 +1785,7 @@ document.addEventListener('submit', event => {
   event.preventDefault();
   const form = event.target;
   if (form.id === 'entryForm') return;
+  if(companyReadOnly()&&form.id!=='companyForm'){setStatus('Arhivirana firma je dostupna samo za pregled.');return;}
   if(form.matches('.project-signatories-form')){
    const found=locateJournal(form.dataset.journal);
    if(!found||found.project.id!==form.dataset.project)return;
@@ -1794,16 +1813,14 @@ document.addEventListener('submit', event => {
   }
 
   if (form.id === 'companyForm') {
-    const values = formObject(form);
-    if (companyDraft?.id) Object.assign(state.companies.find(company => company.id === companyDraft.id), values);
-    else {
-      const created = normalizeCompany({...values, id: uid()});
-      state.companies.push(created);
-      state.activeCompanyId = created.id;
-    }
-    companyDraft = null;
-    persist('Podaci firme su sačuvani.');
-    render();
+    const values=Object.fromEntries(Object.entries(formObject(form)).map(([k,v])=>[k,String(v).trim()]));
+    if(!companyCanAdd()||!companyNameValid(values)){setStatus('Proverite licencu i obavezne podatke firme.');return;}
+    if(state.companies.some(c=>c.pib===values.pib||c.regNumber===values.regNumber)){setStatus('Firma sa ovim PIB-om ili matičnim brojem već postoji.');return;}
+    const created=normalizeCompany({...values,id:uid()});
+    state.companies.push(created);state.activeCompanyId=created.id;state.activeProjectId=null;state.activeJournalId=null;
+    companyDraft=null;
+    persist('Podaci firme su sačuvani lokalno. Proverite sinhronizaciju.');
+    go('dashboard');return;
   }
 
   if (form.id === 'investorForm') {
@@ -1851,6 +1868,7 @@ document.addEventListener('submit', event => {
     if (!owner) return;
     if (journalDraft?.journal?.id) {
       const existing = owner.journals.find(item => item.id === journalDraft.journal.id);
+      delete values.contractor;delete values.contractorAddress;delete values.contractorCity;
       Object.assign(existing, values);
       existing.updatedAt = new Date().toISOString();
       state.activeCompanyId = owner.companyId;
@@ -1876,6 +1894,7 @@ document.addEventListener('change', async event => {
   if(target.matches('input[data-setting]')&&Object.hasOwn(SETTINGS_DEFAULTS,target.dataset.setting)){const key=target.dataset.setting,old=state.settings[key];state.settings[key]=target.checked;applyAppearance();if(key==='cyrillic')applyScript();if(!persist('Podešavanje je sačuvano lokalno.')){state.settings[key]=old;target.checked=old;applyAppearance();if(key==='cyrillic')applyScript();setStatus('Podešavanje nije sačuvano.');}return;}
   if (target.id === 'activeCompanySelect') {
     state.activeCompanyId = target.value;
+    for(const b of Object.values(journalBrowsers)){b.path=[];b.query='';}
     const firstProject = state.projects.find(project => project.companyId === target.value);
     const firstWithJournal = state.projects.find(project => project.companyId === target.value && project.journals.length);
     state.activeProjectId = firstWithJournal?.id || firstProject?.id || null;
@@ -1908,6 +1927,8 @@ document.addEventListener('change', async event => {
       const parsed = JSON.parse(await target.files[0].text());
       if (!validBackupShape(parsed)) throw new Error('Invalid backup');
       const imported = normalizeState(parsed);
+      const identity=c=>JSON.stringify([c.id,c.name,c.address,c.city,c.pib,c.regNumber||'',!!c.archived]);
+      if(state.companies.length!==imported.companies.length||state.companies.some(c=>!imported.companies.some(i=>identity(i)===identity(c))))throw Error('Rezervna kopija ne odgovara registrovanim firmama.');
       if (window.confirm(`Uvesti ${imported.projects.length} gradilišta i zameniti trenutne podatke?`)) {
         state = imported;
         persist('Rezervna kopija je uspešno uvezena.');
