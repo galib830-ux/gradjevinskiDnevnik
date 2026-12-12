@@ -270,11 +270,12 @@ function normalizeState(data) {
     const investorName = investors.find(investor => investor.id === investorId)?.name || rawProject.investor || '';
     return normalizeProject({...rawProject, companyId, investorId, investor: investorName}, index);
   });
-  let activeProjectId = projects.some(project => project.id === source.activeProjectId) ? source.activeProjectId : projects[0]?.id || null;
+  const companyProjects=projects.filter(p=>p.companyId===activeCompanyId);
+  let activeProjectId = companyProjects.some(project => project.id === source.activeProjectId) ? source.activeProjectId : companyProjects[0]?.id || null;
   let project = projects.find(item => item.id === activeProjectId) || null;
   let activeJournalId = project?.journals.some(journal => journal.id === source.activeJournalId) ? source.activeJournalId : project?.journals[0]?.id || null;
   if (!activeJournalId) {
-    const withJournal = projects.find(item => item.journals.length);
+    const withJournal = companyProjects.find(item => item.journals.length);
     if (withJournal) {
       activeProjectId = withJournal.id;
       activeJournalId = withJournal.journals[0].id;
@@ -352,6 +353,7 @@ function activeProject() {
 function companyLimit(){return Math.max(1,Number(window.SmartCloud.profile?.company_limit)||1);}
 function activeCompanyCount(){return state.companies.filter(c=>!c.archived).length;}
 function companyReadOnly(company=activeCompany()){return !!company?.archived;}
+const archivedReadActions=['activateCompany','addCompany','cancelForms','openSettingsPage','diaryDrill','diaryLevel','openJournal','continueDiary','diaryPrint','diaryPdf','viewEntry','downloadEntry','exportZip','exportData','toggleSheetFullscreen','showSamplePdf','hideSamplePdf','chooseExport','cancelExport','confirmExport','exportPdf','shareReadyPdf','downloadReadyPdf','openPdfMail','printSingleOptions','printShown','printJournal','previewRange','printRange','supportSubmit','licenseHistory','requestExpand','startTutorial','showNews','requestStorage'];
 function companyCanAdd(){return activeCompanyCount()<companyLimit();}
 function companyNameValid(company){return !!(company.name?.trim()&&company.address?.trim()&&company.city?.trim()&&/^[0-9]{9}$/.test(company.pib||'')&&/^[0-9]{8}$/.test(company.regNumber||''));}
 function activeCompany() {
@@ -523,7 +525,7 @@ function render() {
   if(['master','companies','investors','projects','settings','help','trash','copies'].includes(tab))view.insertAdjacentHTML('afterbegin',homeBackButton());
   if(companyReadOnly() && ['dashboard','journals','backup','projects','investors','entries','preview','print','trash'].includes(tab)){
     view.insertAdjacentHTML('afterbegin','<p class="warning no-print">Arhivirana firma — dnevnici su dostupni samo za pregled i preuzimanje.</p>');
-    view.querySelectorAll('button[data-go="new"],button[data-act]').forEach(b=>{if(b.dataset.go==='new'||!['diaryDrill','diaryLevel','openJournal','continueDiary','diaryPrint','diaryPdf','viewEntry','downloadEntry','exportZip','exportData','toggleSheetFullscreen','showSamplePdf','print','share','download'].includes(b.dataset.act))b.disabled=true;});
+    view.querySelectorAll('button[data-go="new"],button[data-act]').forEach(b=>{if(b.dataset.go==='new'||!archivedReadActions.includes(b.dataset.act))b.disabled=true;});
     if(['projects','investors'].includes(tab))view.querySelectorAll('form input,form select,form button').forEach(e=>e.disabled=true);
   }
   if ($('journalForm')?.elements.companyName) updateUnifiedChoices($('journalForm'), '');
@@ -1473,12 +1475,12 @@ document.addEventListener('click', event => {
   if(action==='supportSubmit'){window.smartSupport?.();return;}
   if(action==='startTutorial'){showTutorial();return;}
   if(action==='showNews'){showNews();return;}
-  if(action==='restoreTrash'){restoreTrash(id);return;}
-  if(action==='favoriteDiary'){const found=locateJournal(id);if(found){found.journal.favorite=!found.journal.favorite;persist('');render();}return;}
+  if(action==='restoreTrash'){const t=state.trash.find(x=>x.id===id);if(companyReadOnly(projectCompany(state.projects.find(p=>p.id===t?.projectId)))){setStatus('Arhivirana firma je dostupna samo za pregled.');return;}restoreTrash(id);return;}
+  if(action==='favoriteDiary'){const found=locateJournal(id);if(found&&!companyReadOnly(projectCompany(found.project))){found.journal.favorite=!found.journal.favorite;persist('');render();}return;}
   if(['requestExpand','requestChange','requestSuccessor','requestArchive','licenseHistory'].includes(action)){
     window.smartCompanyRequest?.(action,state.companies.find(c=>c.id===id)||null);return;
   }
-  if(companyReadOnly() && !['activateCompany','addCompany','cancelForms','openSettingsPage','diaryDrill','diaryLevel','openJournal','continueDiary','diaryPrint','diaryPdf','viewEntry','downloadEntry','exportZip','exportData','toggleSheetFullscreen','showSamplePdf','print','share','download','supportSubmit','licenseHistory','requestExpand','startTutorial','showNews'].includes(action)){setStatus('Arhivirana firma je dostupna samo za pregled.');return;}
+  if(companyReadOnly() && !archivedReadActions.includes(action)){setStatus('Arhivirana firma je dostupna samo za pregled.');return;}
   if (action === 'quickNewJournal' || action === 'addJournal') {
     if(!activeCompany()){go('companies');return;}
     go('journals');
@@ -1526,6 +1528,7 @@ document.addEventListener('click', event => {
   } else if (action === 'editCompany') {
     window.smartCompanyRequest?.('requestChange',state.companies.find(c=>c.id===id));return;
   } else if (action === 'activateCompany') {
+    if(tab==='new')flushEntryAutosave();
     state.activeCompanyId = id;
     const firstProject = state.projects.find(item => item.companyId === id);
     const firstWithJournal = state.projects.find(item => item.companyId === id && item.journals.length);
@@ -1896,6 +1899,7 @@ document.addEventListener('change', async event => {
   if(Object.hasOwn(zipOptions,target.id)){zipOptions[target.id]=target.checked;return;}
   if(target.matches('input[data-setting]')&&Object.hasOwn(SETTINGS_DEFAULTS,target.dataset.setting)){const key=target.dataset.setting,old=state.settings[key];state.settings[key]=target.checked;applyAppearance();if(key==='cyrillic')applyScript();if(!persist('Podešavanje je sačuvano lokalno.')){state.settings[key]=old;target.checked=old;applyAppearance();if(key==='cyrillic')applyScript();setStatus('Podešavanje nije sačuvano.');}return;}
   if (target.id === 'activeCompanySelect') {
+    if(tab==='new')flushEntryAutosave();
     state.activeCompanyId = target.value;
     for(const b of Object.values(journalBrowsers)){b.path=[];b.query='';}
     const firstProject = state.projects.find(project => project.companyId === target.value);
@@ -2032,7 +2036,7 @@ window.smartReceive = (data, preserve = false) => {
   if(['entries','preview','print'].includes(tab)&&!found&&!showSamplePdf){tab='journals';}
   if(tab==='preview'&&!found?.journal.entries.some(e=>e.id===previewEntryId)){tab='entries';}
   // Leave an unchanged sheet untouched, preserving pinch zoom and scroll.
-  if(tab==='preview'&&oldView===journalSheet(found.project,found.journal,found.journal.entries.find(e=>e.id===previewEntryId))){renderNavigation();renderContextBar();return;}
+  if(tab==='preview'&&found&&oldView===journalSheet(found.project,found.journal,found.journal.entries.find(e=>e.id===previewEntryId))){renderNavigation();renderContextBar();return;}
   render();
   window.scrollTo({left:scroll.x,top:scroll.y,behavior:'instant'});
   const nextViewport=document.querySelector('.sheet-viewport');
