@@ -18,7 +18,9 @@ create table public.company_license_requests (
  created_at timestamptz not null default now(),
  decided_at timestamptz,
  decided_by uuid references auth.users(id) on delete set null,
- decision_note text
+ decision_note text,
+ previous_company jsonb,
+ resulting_company jsonb
 );
 alter table public.company_license_requests enable row level security;
 revoke all on public.company_license_requests from public, anon, authenticated;
@@ -88,11 +90,33 @@ begin
       (select coalesce(jsonb_agg(x order by x->>'id'),'[]') from jsonb_array_elements(coalesce(new_data->'investors','[]')) x where x->>'companyId'=c->>'id')
       is distinct from
       (select coalesce(jsonb_agg(x order by x->>'id'),'[]') from jsonb_array_elements(coalesce(old_data->'investors','[]')) x where x->>'companyId'=c->>'id')
+      or
+      (select coalesce(jsonb_agg(x order by x->>'id'),'[]') from jsonb_array_elements(coalesce(new_data->'trash','[]')) x where exists(select 1 from jsonb_array_elements(coalesce(old_data->'projects','[]')) p0 where p0->>'companyId'=c->>'id' and p0->>'id'=x->>'projectId'))
+      is distinct from
+      (select coalesce(jsonb_agg(x order by x->>'id'),'[]') from jsonb_array_elements(coalesce(old_data->'trash','[]')) x where exists(select 1 from jsonb_array_elements(coalesce(old_data->'projects','[]')) p0 where p0->>'companyId'=c->>'id' and p0->>'id'=x->>'projectId'))
    ) then raise exception 'Arhivirana firma je dostupna samo za pregled.'; end if;
  end loop;
  for c in select value from jsonb_array_elements(new_companies) loop
    if not exists(select 1 from jsonb_array_elements(old_companies) x where x->>'id'=c->>'id') and
      (not private.company_valid(c) or coalesce((c->>'archived')::boolean,false)) then raise exception 'Unesite naziv, adresu, mesto, PIB i matični broj firme.'; end if;
+ end loop;
+ -- New trash journals cannot be used to introduce a different contractor identity.
+ for j in select value from jsonb_array_elements(coalesce(new_data->'trash','[]')) where value->>'kind'='journal' loop
+   if not exists(select 1 from jsonb_array_elements(coalesce(old_data->'trash','[]')) t where t=j) and not exists(
+     select 1 from jsonb_array_elements(coalesce(old_data->'projects','[]')) pr
+     cross join lateral jsonb_array_elements(coalesce(pr->'journals','[]')) jr
+     where pr->>'id'=j->>'projectId' and jr->>'id'=j->'item'->>'id'
+       and coalesce(jr->>'contractor','')=coalesce(j->'item'->>'contractor','')
+       and coalesce(jr->>'contractorAddress','')=coalesce(j->'item'->>'contractorAddress','')
+       and coalesce(jr->>'contractorCity','')=coalesce(j->'item'->>'contractorCity','')
+   ) and not exists(
+     select 1 from jsonb_array_elements(coalesce(new_data->'projects','[]')) pr
+     join lateral jsonb_array_elements(new_companies) c0 on c0->>'id'=pr->>'companyId'
+     where pr->>'id'=j->>'projectId' and not coalesce((c0->>'archived')::boolean,false)
+       and coalesce(j->'item'->>'contractor','')=coalesce(c0->>'name','')
+       and coalesce(j->'item'->>'contractorAddress','')=coalesce(c0->>'address','')
+       and coalesce(j->'item'->>'contractorCity','')=coalesce(c0->>'city','')
+   ) then raise exception 'Podaci izvođača u korpi nisu validni.'; end if;
  end loop;
  -- Preserve original contractor data on existing journals and prevent changing a project's owner.
  for p in select value from jsonb_array_elements(coalesce(new_data->'projects','[]')) loop
@@ -198,7 +222,7 @@ begin
      update public.user_workspaces set data=w,revision=revision+1,updated_at=now() where user_id=r.user_id;
    end if;
  end if;
- update public.company_license_requests set status=case when approve then 'approved' else 'rejected' end,decided_by=auth.uid(),decided_at=now(),decision_note=left(coalesce(note,''),3000) where id=request_id;
+ update public.company_license_requests set status=case when approve then 'approved' else 'rejected' end,decided_by=auth.uid(),decided_at=now(),decision_note=left(coalesce(note,''),3000),previous_company=original,resulting_company=coalesce(replacement,revised) where id=request_id;
  insert into public.smart_admin_events(actor_id,target_id,action) values(auth.uid(),r.user_id,case when approve then 'company_request_approved' else 'company_request_rejected' end);
 end $$;
 create function public.company_admin_resolve(request_id uuid,approve boolean,note text) returns void language sql set search_path='' as $$ select private.company_admin_resolve(request_id,approve,note) $$;
