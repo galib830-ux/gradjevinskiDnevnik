@@ -163,7 +163,7 @@ function normalizeJournal(journal, index = 0) {
     start: /^\d{4}-\d{2}-\d{2}$/.test(journal.start || '') ? journal.start : today(),
     status: journal.status === 'finished' ? 'finished' : 'active',
     first,
-    // Preserve legacy display numbers until the user confirms repair.
+    // Keep source numbers during normalization; active journals are repaired after safe load.
     // The previous high-water mark seeds only the same-date tie-breaker.
     lastNumber: Math.max(first - 1, ...entries.map(entry => Number(entry.number) || 0)),
     lastEntryOrder: Math.max(0, Number(journal.lastEntryOrder || 0), Number(journal.lastNumber || 0), ...entries.map(e=>sheetOrder(e))),
@@ -770,8 +770,39 @@ function showTutorial(){
 }
 function showNews(){const d=document.createElement('dialog');d.className='smart-guide no-print';d.innerHTML='<h2>Šta je novo u Smart Dnevniku?</h2><p>Centar za pomoć i tutorijal, omiljeni dnevnici, korpa, lična podešavanja, naslovna strana i indikator sinhronizacije.</p><button type="button" class="primary">U redu</button>';d.querySelector('button').onclick=()=>d.close();d.onclose=()=>d.remove();document.body.append(d);d.showModal();}
 function numberingWarning(journal){
-  if(!journal||!numberingChanges(journal).length)return '';
-  return '<div class="notice no-print"><strong>Numeracija listova nije usklađena sa datumima.</strong><p class="muted">Proverite stare odštampane ili potpisane listove pre ispravke.</p><button type="button" data-act="repairNumbering" data-id="'+esc(journal.id)+'">Uskladi numeraciju</button></div>';
+  if(!journal)return '';
+  if(numberingChanges(journal).length)return '<div class="notice no-print"><strong>Numeracija listova nije usklađena sa datumima.</strong><p class="muted">Proverite stare odštampane ili potpisane listove pre ispravke.</p><button type="button" data-act="repairNumbering" data-id="'+esc(journal.id)+'">Uskladi numeraciju</button></div>';
+  if(journal.autoNumberingRepair)return '<p class="notice no-print">Numeracija je automatski usklađena po datumima. Ranije izvezeni ili odštampani PDF dokumenti nisu promenjeni.</p>';
+  return '';
+}
+// Only repair active journals of non-archived companies. Retain a record
+// of changed numbers for comparison with previously printed documentation.
+function autoNumberingReplacement(journal){
+  const planned=numberedEntries(journal),changed=numberingChanges(journal,planned);
+  if(!changed.length)return journal;
+  const oldNumbers=new Map(journal.entries.map(e=>[e.id,e.number]));
+  const replacement=applyJournalNumbering({...journal},planned);
+  replacement.autoNumberingRepair={
+    at:new Date().toISOString(),
+    changes:changed.map(e=>({id:e.id,date:e.date,from:oldNumbers.get(e.id),to:e.number}))
+  };
+  return replacement;
+}
+function planActiveNumbering(data){
+  const staged=new Map();
+  for(const project of data.projects){
+    if(data.companies.find(c=>c.id===project.companyId)?.archived)continue;
+    const journals=project.journals.map(j=>j.status==='finished'?j:autoNumberingReplacement(j));
+    if(journals.some((j,i)=>j!==project.journals[i]))staged.set(project,journals);
+  }
+  return staged;
+}
+function autoRepairActiveNumbering(){
+  const changes=planActiveNumbering(state);
+  if(!changes.size)return false;
+  if(!commitNumbering(changes,state.trash,'Numeracija aktivnih dnevnika je automatski usklađena.'))return false;
+  render();
+  return true;
 }
 function confirmRenumbering(count,prefix=''){
   return !count||window.confirm((prefix?prefix+'\n\n':'')+'Promeniće se brojevi listova ('+count+'). Ako su listovi već odštampani, potpisani ili overeni, proverite ih pre nastavka. Nastaviti?');
@@ -1636,10 +1667,11 @@ document.addEventListener('click', event => {
     if (!found) return;
     if (action === 'archiveDiary') {
       const archived = found.journal.status === 'finished';
-      if (!window.confirm(archived ? 'Vratiti dnevnik iz arhive u aktivne dnevnike?' : 'Arhivirati dnevnik? Svi listovi ostaju sačuvani.')) return;
-      found.journal.status = archived ? 'active' : 'finished';
-      found.journal.updatedAt = new Date().toISOString();
-      persist(archived ? 'Dnevnik je vraćen iz arhive.' : 'Dnevnik je arhiviran.');
+      const needsRepair=archived&&numberingChanges(found.journal).length>0;
+      if(!window.confirm(archived?(needsRepair?'Vratiti dnevnik iz arhive i uskladiti numeraciju po datumima? Proverite ranije overene listove.':'Vratiti dnevnik iz arhive u aktivne dnevnike?'):'Arhivirati dnevnik? Svi listovi ostaju sačuvani.'))return;
+      const replacement={...found.journal,status:archived?'active':'finished',updatedAt:new Date().toISOString()};
+      const next=needsRepair?autoNumberingReplacement(replacement):replacement;
+      if(!commitJournalNumbering(found.project,found.journal,next,state.trash,archived?'Dnevnik je vraćen iz arhive.':'Dnevnik je arhiviran.'))return;
       render();
       return;
     }
@@ -2078,6 +2110,7 @@ document.addEventListener('change', async event => {
       const identity=c=>JSON.stringify([c.id,c.name,c.address,c.city,c.pib,c.regNumber||'',!!c.archived]);
       if(state.companies.length!==imported.companies.length||state.companies.some(c=>!imported.companies.some(i=>identity(i)===identity(c))))throw Error('Rezervna kopija ne odgovara registrovanim firmama.');
       if (window.confirm(`Uvesti ${imported.projects.length} gradilišta i zameniti trenutne podatke?`)) {
+        for(const [p,journals] of planActiveNumbering(imported))p.journals=journals;
         state = imported;
         persist('Rezervna kopija je uspešno uvezena.');
         go(activeJournal() ? 'dashboard' : 'projects');
@@ -2183,6 +2216,7 @@ window.smartReceive = (data, preserve = false) => {
   const nextViewport=document.querySelector('.sheet-viewport');
   if(nextViewport&&sheetPosition){nextViewport.scrollLeft=sheetPosition.x;nextViewport.scrollTop=sheetPosition.y;}
 };
+window.smartAutoNumbering = () => autoRepairActiveNumbering();
 window.smartEditing = () => tab === 'new' || !!document.querySelector('#view form, dialog[open], #adminPanel');
 window.smartFlush = () => flushEntryAutosave();
 window.smartOpenAdmin = () => go('admin');

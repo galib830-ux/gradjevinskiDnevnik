@@ -41,13 +41,55 @@ const nums=()=>clone(c.orderedEntries(c.activeJournal()).map(e=>e.number));
 const ids=()=>list().map(e=>e.id);
 const save=(date,work='Radovi')=>{form.elements.date.value=date;values={work,remarks:'primedba'};return c.saveCurrentEntry();};
 const days=['09','10','11','12','14','15','16','17','18','21'].map(d=>'2026-12-'+d);
+
+async function testCloudAutoRepair(){
+ const cloud=fs.readFileSync(require('node:path').join(__dirname,'../test/cloud.js'),'utf8');
+ const part=(a,b)=>cloud.slice(cloud.indexOf(a),cloud.indexOf(b,cloud.indexOf(a)+1));
+ let repaired=0,conflicts=0,sent=[],editing=false,remote={revision:5,data:{legacy:true}},local=null,ctx;
+ const disk={getItem:()=>local&&JSON.stringify(local),setItem(){}};
+ const win={smartEditing:()=>editing,smartReceive(data){ctx.received=data},smartAutoNumbering(){repaired++;if(!ctx.cache.data?.legacy)return false;ctx.cache={...ctx.cache,dirty:true,data:{legacy:false}};return true;}};
+ const db=async(path,body)=>{
+  if(path.includes('account_profiles'))return [{active:true}];
+  if(path.includes('current_access'))return true;
+  if(path.includes('auth/v1/user'))return {id:'u'};
+  if(path.includes('smart_offer_company'))return {};
+  if(path.includes('save_workspace')){sent.push(body);return [{revision:body.expected_revision+1}];}
+  throw Error(path);
+ };
+ ctx=vm.createContext({window:win,request:db,session:{user:{id:'u'}},storage:()=>disk,localStorage:disk,remember(){},getRemote:async()=>remote,
+  key:()=> 'fixture',saveCache(){},gate:{},layout:{},updateExpiryNotice(){},toolbar(){},loadAdminMessages(){},startAdminNotifications(){},
+  status(){},conflict(){conflicts++;ctx.blocked=true},started:false,busy:false,blocked:false,cache:null,profile:{active:true},document:{createElement:()=>({}),body:{append:s=>s.onload()}},console});
+ vm.runInContext(part('async function sync(){','window.SmartCloud={')+'\n'+part('async function open(){','function toolbar(){'),ctx);
+ // Clean login applies repair once and sends the accepted revision.
+ await ctx.open();while(ctx.busy)await new Promise(r=>setImmediate(r));
+ assert.equal(repaired,1);assert.equal(sent[0].expected_revision,5);assert.deepEqual(clone(sent[0].payload),{legacy:false});
+ // A newer legacy revision must wait for an editor to close.
+ remote={revision:7,data:{legacy:true}};editing=true;await ctx.sync();assert.equal(repaired,1);assert.equal(ctx.cache.revision,6);
+ editing=false;await ctx.sync();assert.equal(repaired,2);assert.equal(ctx.cache.revision,7);assert(ctx.cache.dirty);
+ await ctx.sync();assert.equal(sent.at(-1).expected_revision,7);assert.deepEqual(clone(sent.at(-1).payload),{legacy:false});
+ // An existing offline conflicted copy must not be touched.
+ local={revision:1,data:{legacy:true},dirty:true};remote={revision:9,data:{legacy:true}};
+ await ctx.open();assert.equal(conflicts,1);assert.equal(repaired,2);assert.equal(ctx.cache.revision,1);assert(ctx.cache.data.legacy);
+}
+
 (async()=>{
- // Edo's exact legacy state: no silent rewriting on load; explicit repair preserves content.
+ // Edo's exact legacy state: automatic repair after accepted load preserves content.
  const old=days.map((d,i)=>sheet(i+1,d));
  fixture(old.filter(e=>![8,9].includes(e.number)),[trashEntry(old[7]),trashEntry(old[8])]);
  assert.deepEqual(nums(),[1,2,3,4,5,6,7,10]);assert(c.numberingWarning(c.activeJournal()).includes('Uskladi numeraciju'));
- accept=false;c.repairNumbering('j');assert.equal(saves,0);assert.equal(nums().at(-1),10);
- accept=true;c.repairNumbering('j');assert.deepEqual(nums(),[1,2,3,4,5,6,7,8]);assert.equal(list().at(-1).id,'e10');assert.equal(c.state.trash.length,2);
+ const initial=clone(c.state);saveOK=false;assert.equal(c.autoRepairActiveNumbering(),false);assert.deepEqual(clone(c.state),initial);
+ saveOK=true;saves=0;accept=false;assert.equal(c.autoRepairActiveNumbering(),true);assert.equal(saves,1);assert.deepEqual(nums(),[1,2,3,4,5,6,7,8]);assert.equal(list().at(-1).id,'e10');assert.equal(c.state.trash.length,2);
+ assert.deepEqual(clone(c.activeJournal().autoNumberingRepair.changes),[{id:'e10',date:days[9],from:10,to:8}]);
+ assert(!c.numberingWarning(c.activeJournal()).includes('data-act="repairNumbering"'));assert.equal(c.autoRepairActiveNumbering(),false);assert.equal(saves,1);
+ c.state=c.normalizeState(clone(c.state));assert.equal(c.autoRepairActiveNumbering(),false);assert.equal(saves,1);
+ // Archived journals and companies retain source numbering.
+ const archived=c.normalizeJournal({id:'archived',status:'finished',first:1,entries:[sheet(3,days[0])]});
+ const readonly=c.normalizeProject({id:'readonly',companyId:'old-company',journals:[{id:'locked',first:1,entries:[sheet(5,days[0])]}]});
+ c.state.companies.push({id:'old-company',archived:true});
+ c.state.projects.push(readonly);c.activeProject().journals.push(archived);
+ assert.equal(c.autoRepairActiveNumbering(),false);assert.equal(archived.entries[0].number,3);assert.equal(readonly.journals[0].entries[0].number,5);
+ // Restoring an archived journal to active uses the existing confirmation.
+ accept=true;click('archiveDiary','archived');assert.equal(c.activeProject().journals.find(j=>j.id==='archived').entries[0].number,1);
  // Both old sheets are restored in one write, despite numbers being reused.
  const before=saves;selected=['te9','te8'];click('restoreSelectedTrash');
  assert.equal(saves,before+1);assert.deepEqual(nums(),[1,2,3,4,5,6,7,8,9,10]);assert.deepEqual(list().map(e=>e.date),days);assert.equal(c.state.trash.length,0);assert.equal(list()[7].work,'Sadržaj e8');
@@ -91,5 +133,6 @@ const days=['09','10','11','12','14','15','16','17','18','21'].map(d=>'2026-12-'
  c.state.trash=[child,parent];assert.equal(c.restoreTrash(['ty','tj']),true);
  const other=c.activeProject().journals.find(j=>j.id==='other');assert.deepEqual(clone(other.entries.map(e=>[e.id,e.number])),[['y',10],['x',11]]);
  assert.equal(c.state.trash.length,0);
- console.log('PASS: Edo legacy repair, number reuse, deletion/restoration in arbitrary order, bulk restore, same-date stability, custom first, date edits, draft numbering, cancellation, atomic rollback, saved state, PDF full/range and printed numbers, parent/child restoration.');
+ await testCloudAutoRepair();
+ console.log('PASS: automatic repair on login and sync, archived protection, conflict protection, Edo legacy repair, number reuse, deletion/restoration in arbitrary order, bulk restore, same-date stability, custom first, date edits, draft numbering, cancellation, atomic rollback, saved state, PDF full/range and printed numbers, parent/child restoration.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -93,8 +93,11 @@ async function sync(){
     if(cache.dirty){conflict();return;}
     if(window.smartEditing?.()){status('Novije izmene su dostupne. Učitavanje nakon završetka uređivanja.');return;}
     cache={data:remote.data,revision:remote.revision,dirty:false};saveCache();window.smartReceive?.(cache.data,true);
+    // Handle a legacy revision from another device only after the incoming
+    // workspace is accepted; save with the same optimistic revision guard.
+    if(!blocked&&!window.smartEditing?.())window.smartAutoNumbering?.();
    }
-   status('Sve izmene sačuvane u bazi.');
+   status(cache.dirty?'Čuvanje izmena…':'Sve izmene sačuvane u bazi.');
   }
  }catch(e){status('Lokalna kopija sačuvana; '+e.message,true);if(profile&&(!profile.active||(profile.expires_at&&Date.parse(profile.expires_at)<=Date.now()))){layout.hidden=true;login('Pristup nalogu nije aktivan.');}}
  finally{busy=false;}
@@ -124,8 +127,9 @@ async function open(){
  cache=local?.dirty?local:{data:remote.data,revision:remote.revision,dirty:false};
  if(!cache.data)cache.data={projects:[]};
  saveCache();gate.hidden=true;layout.hidden=false;updateExpiryNotice();
- if(!started){started=true;const script=document.createElement('script');script.src='./app.js?v=sheet-numbering-20261220';script.onload=()=>{toolbar();void loadAdminMessages();void startAdminNotifications();if(local?.dirty&&local.revision!==remote.revision)conflict();else sync();};document.body.append(script);}
- else{window.smartReceive?.(cache.data);toolbar();void startAdminNotifications();}
+ const finishOpen=()=>{if(local?.dirty&&local.revision!==remote.revision)conflict();else{window.smartAutoNumbering?.();void sync();}};
+ if(!started){started=true;const script=document.createElement('script');script.src='./app.js?v=auto-sheet-numbering-20261220';script.onload=()=>{toolbar();finishOpen();void loadAdminMessages();void startAdminNotifications();};document.body.append(script);}
+ else{window.smartReceive?.(cache.data);toolbar();finishOpen();void startAdminNotifications();}
 }
 function toolbar(){
  let el=document.getElementById('accountTools');if(!el){el=document.createElement('div');el.id='accountTools';el.className='actions no-print';el.hidden=true;document.querySelector('.app-shell').prepend(el);}
