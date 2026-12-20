@@ -103,7 +103,7 @@ window.SmartCloud={
  get initial(){return cache?.data;},
  get isSynced(){return !!session&&!!cache&&!cache.dirty&&!blocked;},
  get storageKey(){return key()+':data';},
- save(data){if(blocked)throw Error('Sukob izmena');cache.data=JSON.parse(JSON.stringify(data));cache.dirty=true;saveCache();status('Čuvanje izmena…');void sync();},
+ save(data){if(blocked)throw Error('Sukob izmena');const next={...cache,data:JSON.parse(JSON.stringify(data)),dirty:true};localStorage.setItem(key(),JSON.stringify(next));cache=next;status('Čuvanje izmena…');void sync();},
  get profile(){return profile;},
  get email(){return session?.user?.email||'';},
  get lastSync(){return lastSync;},
@@ -124,7 +124,7 @@ async function open(){
  cache=local?.dirty?local:{data:remote.data,revision:remote.revision,dirty:false};
  if(!cache.data)cache.data={projects:[]};
  saveCache();gate.hidden=true;layout.hidden=false;updateExpiryNotice();
- if(!started){started=true;const script=document.createElement('script');script.src='./app.js?v=admin-notifications-20261212';script.onload=()=>{toolbar();void loadAdminMessages();void startAdminNotifications();if(local?.dirty&&local.revision!==remote.revision)conflict();else sync();};document.body.append(script);}
+ if(!started){started=true;const script=document.createElement('script');script.src='./app.js?v=sheet-numbering-20261220';script.onload=()=>{toolbar();void loadAdminMessages();void startAdminNotifications();if(local?.dirty&&local.revision!==remote.revision)conflict();else sync();};document.body.append(script);}
  else{window.smartReceive?.(cache.data);toolbar();void startAdminNotifications();}
 }
 function toolbar(){

@@ -115,10 +115,40 @@ function normalizeEntry(entry, index = 0) {
     ...entry,
     id: String(entry.id || uid()),
     number: Number.parseInt(entry.number, 10) || index + 1,
+    entryOrder: sheetOrder(entry,index+1),
     date: /^\d{4}-\d{2}-\d{2}$/.test(entry.date || '') ? entry.date : today(),
     work: String(entry.work || ''),
     remarks: String(entry.remarks || '')
   };
+}
+
+// Sheet number is positional; entryOrder is a permanent same-date tie-breaker.
+function sheetOrder(entry, fallback=1) {
+  return Number.isSafeInteger(entry.entryOrder)&&entry.entryOrder>0 ? entry.entryOrder : Math.max(1,Number.parseInt(entry.number,10)||fallback);
+}
+function chronologicalEntries(entries){
+  return [...entries].sort((a,b)=>String(a.date||'').localeCompare(String(b.date||''))||sheetOrder(a)-sheetOrder(b)||String(a.id||'').localeCompare(String(b.id||'')));
+}
+function firstSheetNumber(journal){return Math.max(1,Number.parseInt(journal.first,10)||1);}
+function numberedEntries(journal,entries=journal.entries){
+  return chronologicalEntries(entries).map((e,i)=>({...e,entryOrder:sheetOrder(e,i+1),number:firstSheetNumber(journal)+i}));
+}
+function numberingChanges(journal,planned=numberedEntries(journal)){
+  const old=new Map(journal.entries.map(e=>[e.id,Number(e.number)]));
+  return planned.filter(e=>old.has(e.id)&&old.get(e.id)!==e.number);
+}
+function nextEntryOrder(journal){return Math.max(0,Number(journal.lastEntryOrder)||0,...journal.entries.map(e=>sheetOrder(e)))+1;}
+function entryNumberForDate(journal,date,id=null){
+  const existing=id&&journal.entries.find(e=>e.id===id);
+  const candidate=existing?{...existing,date}:{id:'',date,entryOrder:nextEntryOrder(journal)};
+  return numberedEntries(journal,[...journal.entries.filter(e=>e.id!==id),candidate]).find(e=>e.id===candidate.id).number;
+}
+function applyJournalNumbering(journal,entries=journal.entries){
+  journal.entries=numberedEntries(journal,entries);
+  journal.lastNumber=firstSheetNumber(journal)+journal.entries.length-1;
+  journal.lastEntryOrder=Math.max(0,Number(journal.lastEntryOrder)||0,...journal.entries.map(e=>sheetOrder(e)));
+  if(journal.draft)journal.draft={...journal.draft,number:entryNumberForDate(journal,journal.draft.date||journal.start)};
+  return journal;
 }
 
 function normalizeJournal(journal, index = 0) {
@@ -133,7 +163,10 @@ function normalizeJournal(journal, index = 0) {
     start: /^\d{4}-\d{2}-\d{2}$/.test(journal.start || '') ? journal.start : today(),
     status: journal.status === 'finished' ? 'finished' : 'active',
     first,
-    lastNumber: Math.max(first - 1, Number(journal.lastNumber || 0), ...entries.map(entry => Number(entry.number) || 0)),
+    // Preserve legacy display numbers until the user confirms repair.
+    // The previous high-water mark seeds only the same-date tie-breaker.
+    lastNumber: Math.max(first - 1, ...entries.map(entry => Number(entry.number) || 0)),
+    lastEntryOrder: Math.max(0, Number(journal.lastEntryOrder || 0), Number(journal.lastNumber || 0), ...entries.map(e=>sheetOrder(e))),
     draft: journal.draft && typeof journal.draft === 'object' ? {...journal.draft} : null,
     updatedAt: journal.updatedAt || entries.at(-1)?.date || journal.start || today(),
     entries
@@ -270,6 +303,13 @@ function normalizeState(data) {
     const investorName = investors.find(investor => investor.id === investorId)?.name || rawProject.investor || '';
     return normalizeProject({...rawProject, companyId, investorId, investor: investorName}, index);
   });
+  const trash=Array.isArray(source.trash)?source.trash.map(t=>t.kind==='entry'&&t.item?{...t,item:normalizeEntry(t.item)}:t):[];
+  const trashOrders=new Map();
+  for(const t of trash)if(t.kind==='entry'&&t.item){
+    const key=JSON.stringify([t.projectId,t.journalId]);
+    trashOrders.set(key,Math.max(trashOrders.get(key)||0,sheetOrder(t.item)));
+  }
+  for(const p of projects)for(const j of p.journals)j.lastEntryOrder=Math.max(j.lastEntryOrder,trashOrders.get(JSON.stringify([p.id,j.id]))||0);
   const companyProjects=projects.filter(p=>p.companyId===activeCompanyId);
   let activeProjectId = companyProjects.some(project => project.id === source.activeProjectId) ? source.activeProjectId : companyProjects[0]?.id || null;
   let project = projects.find(item => item.id === activeProjectId) || null;
@@ -285,7 +325,7 @@ function normalizeState(data) {
   if (activeProjectCompany && companies.some(company => company.id === activeProjectCompany)) activeCompanyId = activeProjectCompany;
   return {
     version: 5,
-    trash:Array.isArray(source.trash)?source.trash:[],
+    trash,
     settings:Object.fromEntries(Object.entries(SETTINGS_DEFAULTS).map(([key,value])=>[key,typeof source.settings?.[key]==='boolean'?source.settings[key]:value])),
     companies,
     investors,
@@ -392,7 +432,7 @@ function orderedEntries(journal, newest = false) {
 }
 
 function nextNumber(journal) {
-  return Math.max(Number(journal.first || 1) - 1, Number(journal.lastNumber || 0), ...journal.entries.map(entry => Number(entry.number) || 0)) + 1;
+  return firstSheetNumber(journal)+journal.entries.length;
 }
 
 const STAFF_KEYS = ['constructionWorkers','craftWorkers','technicalStaff','otherWorkers'];
@@ -434,6 +474,7 @@ function copyEntry(source) {
   const copy = {...source};
   delete copy.id;
   delete copy.number;
+  delete copy.entryOrder;
   copy.date = nextBusinessDate(source.date, 1);
   return copy;
 }
@@ -522,6 +563,7 @@ function render() {
   else if(tab==='help') view.innerHTML=renderHelp();
   else if(tab==='trash') view.innerHTML=renderTrash();
   else if(tab==='admin'){view.innerHTML=homeBackButton()+'<div id="adminPageHost"></div>';if(window.SmartCloud.profile?.is_admin)void window.smartShowAdmin?.($('adminPageHost'));else $('adminPageHost').textContent='Nemate pristup administraciji.';}
+  if(['print','preview'].includes(tab)&&!showSamplePdf&&journal)view.insertAdjacentHTML('afterbegin',numberingWarning(journal));
   if(['master','companies','investors','projects','settings','help','trash','copies'].includes(tab))view.insertAdjacentHTML('afterbegin',homeBackButton());
   if(companyReadOnly() && ['dashboard','journals','backup','projects','investors','entries','preview','print','trash'].includes(tab)){
     view.insertAdjacentHTML('afterbegin','<p class="warning no-print">Arhivirana firma — dnevnici su dostupni samo za pregled i preuzimanje.</p>');
@@ -727,8 +769,80 @@ function showTutorial(){
  dialog.addEventListener('close',()=>{dialog.remove();if(!state.settings.tutorialSeen){state.settings.tutorialSeen=true;persist('');}},{once:true});document.body.append(dialog);draw();dialog.showModal();
 }
 function showNews(){const d=document.createElement('dialog');d.className='smart-guide no-print';d.innerHTML='<h2>Šta je novo u Smart Dnevniku?</h2><p>Centar za pomoć i tutorijal, omiljeni dnevnici, korpa, lična podešavanja, naslovna strana i indikator sinhronizacije.</p><button type="button" class="primary">U redu</button>';d.querySelector('button').onclick=()=>d.close();d.onclose=()=>d.remove();document.body.append(d);d.showModal();}
-function renderTrash(){return `<section class="panel"><div class="page-heading"><div><h1>Korpa</h1><p class="muted">Obrisani dnevnici i listovi. Podaci se ne brišu automatski.</p></div><button type="button" data-go="backup">Nazad</button></div>${state.trash.length?state.trash.map(t=>`<article class="trash-row"><div><strong>${esc(t.kind==='journal'?t.item.title:'List br. '+t.item.number)}</strong><small>${esc(t.label||'')} · ${esc(t.deletedAt?.slice(0,10)||'')}</small></div><button type="button" data-act="restoreTrash" data-id="${esc(t.id)}">Vrati</button></article>`).join(''):'<p class="empty">Korpa je prazna.</p>'}</section>`;}
-function restoreTrash(id){const t=state.trash.find(x=>x.id===id);if(!t)return;const p=state.projects.find(x=>x.id===t.projectId);if(!p){setStatus('Nedostaje objekat. Obratite se administratoru.');return;}if(t.kind==='journal'){if(p.journals.some(j=>j.id===t.item.id)){setStatus('Dnevnik već postoji.');return;}p.journals.push(normalizeJournal(t.item));}else{const j=p.journals.find(j=>j.id===t.journalId);if(!j){setStatus('Prvo vratite dnevnik iz korpe.');return;}if(j.entries.some(e=>e.id===t.item.id||e.number===t.item.number)){setStatus('List sa tim brojem već postoji.');return;}j.entries.push(normalizeEntry(t.item));j.lastNumber=Math.max(j.lastNumber,t.item.number);j.updatedAt=new Date().toISOString();}state.trash=state.trash.filter(x=>x.id!==id);persist('Podatak je vraćen iz korpe.');render();}
+function numberingWarning(journal){
+  if(!journal||!numberingChanges(journal).length)return '';
+  return '<div class="notice no-print"><strong>Numeracija listova nije usklađena sa datumima.</strong><p class="muted">Proverite stare odštampane ili potpisane listove pre ispravke.</p><button type="button" data-act="repairNumbering" data-id="'+esc(journal.id)+'">Uskladi numeraciju</button></div>';
+}
+function confirmRenumbering(count,prefix=''){
+  return !count||window.confirm((prefix?prefix+'\n\n':'')+'Promeniće se brojevi listova ('+count+'). Ako su listovi već odštampani, potpisani ili overeni, proverite ih pre nastavka. Nastaviti?');
+}
+// Stage the complete change (all journals and trash), persist exactly once.
+function commitNumbering(changes,trash,message){
+  const oldTrash=state.trash,oldUpdatedAt=state.updatedAt;
+  const old=Array.from(changes,([p])=>[p,p.journals]);
+  for(const [p,journals] of changes)p.journals=journals;
+  state.trash=trash;
+  if(!persist(message)){
+    for(const [p,journals] of old)p.journals=journals;
+    state.trash=oldTrash;state.updatedAt=oldUpdatedAt;
+    try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}catch{}
+    setStatus('Izmena nije sačuvana. Pokušajte ponovo.');return false;
+  }
+  printFrom=printTo='';
+  return true;
+}
+function commitJournalNumbering(project,journal,replacement,trash,message){
+  return commitNumbering(new Map([[project,project.journals.map(j=>j.id===journal.id?replacement:j)]]),trash,message);
+}
+function repairNumbering(id){
+  const found=locateJournal(id);
+  if(!found||companyReadOnly(projectCompany(found.project)))return;
+  const {project,journal}=found,changed=numberingChanges(journal).length;
+  if(!changed){setStatus('Numeracija je već ispravna.');return;}
+  if(!confirmRenumbering(changed,'Uskladiti numeraciju po datumima?'))return;
+  const replacement=applyJournalNumbering({...journal,updatedAt:new Date().toISOString()});
+  if(commitJournalNumbering(project,journal,replacement,state.trash,'Numeracija listova je usklađena.'))render();
+}
+function renderTrash(){
+  return `<section class="panel"><div class="page-heading"><div><h1>Korpa</h1><p class="muted">Obrisani dnevnici i listovi. Podaci se ne brišu automatski.</p></div><button type="button" data-go="backup">Nazad</button></div>${state.trash.length?`<div class="actions"><button type="button" data-act="restoreSelectedTrash">Vrati izabrane</button></div>${state.trash.map(t=>`<article class="trash-row"><input style="width:auto;flex:none" type="checkbox" data-trash-select value="${esc(t.id)}" aria-label="Izaberi ${esc(t.kind==='journal'?t.item.title:'list '+t.item.number)}"><div><strong>${esc(t.kind==='journal'?t.item.title:'List br. '+t.item.number)}</strong><small>${esc(t.label||'')}${t.kind==='entry'?' · Datum lista: '+esc(formatDate(t.item.date)):''} · Obrisano: ${esc(t.deletedAt?.slice(0,10)||'')}</small></div><button type="button" data-act="restoreTrash" data-id="${esc(t.id)}">Vrati</button></article>`).join('')}`:'<p class="empty">Korpa je prazna.</p>'}</section>`;
+}
+function restoreTrash(ids){
+  const selected=new Set(Array.isArray(ids)?ids:[ids]),items=state.trash.filter(t=>selected.has(t.id));
+  if(!items.length){setStatus('Izaberite listove ili dnevnike za vraćanje.');return false;}
+  const staged=new Map(),affected=new Map();
+  const fail=message=>{setStatus(message);return false;};
+  // Parent journals first, then all sheets, with a single renumber per journal.
+  for(const t of [...items].sort((a,b)=>(a.kind==='journal'?0:1)-(b.kind==='journal'?0:1))){
+    const p=state.projects.find(x=>x.id===t.projectId);
+    if(!p)return fail('Nedostaje objekat. Obratite se administratoru.');
+    if(companyReadOnly(projectCompany(p)))return fail('Arhivirana firma je dostupna samo za pregled.');
+    if(!staged.has(p))staged.set(p,[...p.journals]);
+    const journals=staged.get(p);
+    if(t.kind==='journal'){
+      if(journals.some(j=>j.id===t.item.id))return fail('Dnevnik već postoji.');
+      const j=normalizeJournal(t.item);
+      j.lastEntryOrder=Math.max(j.lastEntryOrder,...state.trash.filter(x=>x.kind==='entry'&&x.projectId===p.id&&x.journalId===j.id).map(x=>sheetOrder(x.item)));
+      journals.push(j);affected.set(j,[...j.entries]);
+    }else{
+      const index=journals.findIndex(j=>j.id===t.journalId);
+      if(index<0)return fail('Prvo vratite dnevnik iz korpe ili ga izaberite zajedno sa listovima.');
+      let j=journals[index];
+      if(!affected.has(j)){j={...j,entries:[...j.entries]};journals[index]=j;affected.set(j,[...j.entries]);}
+      if(j.entries.some(e=>e.id===t.item.id))return fail('Taj list već postoji. Nijedan podatak nije prepisan.');
+      const e=normalizeEntry(t.item);j.entries.push(e);affected.get(j).push(e);
+    }
+  }
+  let changed=0;
+  for(const [j,original] of affected){
+    const planned=numberedEntries(j);
+    changed+=numberingChanges({entries:original},planned).length;
+    applyJournalNumbering(j);
+    j.updatedAt=new Date().toISOString();
+  }
+  if(!confirmRenumbering(changed,'Vratiti izabrane podatke u hronološki redosled?'))return false;
+  if(!commitNumbering(staged,state.trash.filter(t=>!selected.has(t.id)),'Podaci su vraćeni iz korpe.'))return false;
+  render();return true;
+}
 function favoriteButton(journal){return `<button type="button" class="favorite-button" data-act="favoriteDiary" data-id="${esc(journal.id)}" aria-pressed="${!!journal.favorite}" aria-label="${journal.favorite?'Ukloni iz omiljenih':'Dodaj u omiljene'}" title="Omiljeni dnevnik">${journal.favorite?'★':'☆'}</button>`;}
 
 let settingsPage='';
@@ -913,6 +1027,7 @@ function renderEntries(project, journal) {
   return `<section class="panel entry-overview entry-compact">
   <div class="entry-compact-top"><button type="button" data-go="${journalReturnTab}" class="entry-back"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7M5 12h14"/></svg> ${journalReturnTab==='dashboard'?'Radna površina':journalReturnTab==='backup'?'Arhiva':journalReturnTab==='projects'?'Objekti':'Moji dnevnici'}</button><details class="entry-menu entry-journal-menu"><summary aria-label="Opcije dnevnika" title="Opcije dnevnika">${pageIcon('more')}</summary><div class="entry-menu-items"><button type="button" data-act="editActiveJournal">${pageIcon('edit')} Podaci dnevnika</button><label class="entry-switch"><span>Promeni dnevnik</span><select id="activeJournalSelect">${options}</select></label><button type="button" data-act="favoriteDiary" data-id="${esc(journal.id)}">${journal.favorite?'★ Ukloni iz omiljenih':'☆ Dodaj u omiljene'}</button><button type="button" data-act="archiveDiary" data-id="${esc(journal.id)}">${archived?'Vrati iz arhive':'Arhiviraj'}</button></div></details></div>
   <div class="entry-heading"><h1>${esc(dashInvestor(project,journal))}</h1><p class="entry-diary-title">${esc(journal.title)}</p><p class="entry-object">${dashIcon('pin')}<span>${esc(project.name)}</span></p><div class="entry-meta"><span class="status-badge ${archived?'finished':''}">${archived?'Arhiviran':'Aktivan'}</span><span class="muted">${journal.entries.length} popunjenih listova</span></div></div>
+  ${numberingWarning(journal)}
   <div class="entry-toolbar"><button type="button" class="primary entry-new" data-go="new">${pageIcon("plus")} Novi list</button>${entryExportButtons(journal.entries.length)}</div>
   <div class="entry-compact-search"><label class="entry-search-field">${dashIcon('search')}<input id="entrySearch" aria-label="Pretraga listova" type="search" value="${esc(searchQuery)}" placeholder="Pretraži listove..."></label><label class="entry-sort-field" title="Redosled listova"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M3 12h12M3 18h6m9-3v6m-3-3 3 3 3-3"/></svg><select id="entrySort" aria-label="Redosled listova"><option value="newest"${sortMode==='newest'?' selected':''}>Najnovije prvo</option><option value="oldest"${sortMode==='oldest'?' selected':''}>Najstarije prvo</option></select></label></div>
   <div class="entry-list"><div class="entry-list-title"><h2>${query?'Rezultati pretrage':'Listovi dnevnika'}</h2><span class="muted">${entries.length} / ${journal.entries.length}</span></div>${entries.length?'<div class="entry-table-head"><span>List</span><span>Datum</span><span>Opis rada</span><span></span></div>'+entries.map(entryRow).join(''):'<div class="empty">'+(query?'Nema rezultata pretrage.':'Nema sačuvanih strana.')+'</div>'}</div></section>`;
@@ -931,15 +1046,20 @@ function renderEntryForm(project, journal) {
   [1, 2, 3].forEach(index => {
     if (!entry[`shift${index}Hours`]) entry[`shift${index}Hours`] = calculatedHours(entry[`shift${index}From`], entry[`shift${index}To`]);
   });
-  const number = editingEntryId ? journal.entries.find(item => item.id === editingEntryId)?.number : Number(journal.draft?.number) || nextNumber(journal);
-  const previous = previousEntryFor(journal, number);
+  const existing=editingEntryId&&journal.entries.find(e=>e.id===editingEntryId);
+  const number=existing&&existing.date===entry.date?existing.number:entryNumberForDate(journal,entry.date,editingEntryId);
+  const prior=chronologicalEntries(journal.entries.filter(e=>e.id!==editingEntryId));
+  const candidate=existing?{...existing,date:entry.date}:{id:'',date:entry.date,entryOrder:nextEntryOrder(journal)};
+  const position=chronologicalEntries([...prior,candidate]).findIndex(e=>e===candidate);
+  const previous=prior[position-1]||null;
   const hasExtraHours=[2,3].some(i=>['From','To','Hours'].some(k=>entryHasValue(entry['shift'+i+k])));
   const hasExtraStaff=[2,3].some(i=>[...STAFF_KEYS,'machinery'].some(k=>entryHasValue(entry[staffKey(i,k)])));
   const hasWeather=[1,2,3].some(i=>['Time','Temp','Desc'].some(k=>entryHasValue(entry['weather'+i+k])));
   const hourRows=indices=>`${indices.map(index => `<div class="compact-row"><strong>${['I','II','III'][index-1]}</strong>${smallInput(`shift${index}From`, entry[`shift${index}From`], 'time')}${smallInput(`shift${index}To`, entry[`shift${index}To`], 'time')}${smallInput(`shift${index}Hours`, entry[`shift${index}Hours`], 'number', 'min="0" step="0.5"')}</div>`).join('')}`;
   const staffRows=indices=>`${indices.map(index=>`<div class="shift-staff"><h3>${['I','II','III'][index-1]} smena</h3><div class="grid four staff-grid">${STAFF_KEYS.map((key,i)=>`<label><span>${['Građevinski radnici','Zanatlije / monteri','Tehničko osoblje','Ostali'][i]}</span>${smallInput(staffKey(index,key),entry[staffKey(index,key)],'number','min="0" data-staff="'+index+'"')}</label>`).join('')}<label><span>Ukupno</span><input id="totalWorkers${index}" value="${shiftTotal(entry,index)}" readonly></label><label class="span-three"><span>Mehanizacija / alat</span><input name="${staffKey(index,'machinery')}" value="${esc(entry[staffKey(index,'machinery')]||'')}"></label></div></div>`).join('')}`;
   return `<div class="editor-workspace${previous ? ' has-reference' : ''}"><form id="entryForm" class="panel editor-form" novalidate>
-    <div class="page-heading"><div><p class="eyebrow">${esc(project.name)} · ${esc(journal.title)}</p><h1>${editingEntryId ? 'Izmena' : 'Nova'} strana br. ${number}</h1><p id="dateHint" class="muted"></p></div><div class="form-heading-actions">${previous ? `<button type="button" class="secondary mobile-reference-button" data-act="togglePrevious">Pogledaj prethodnu stranu ${previous.number}</button>` : ''}${!editingEntryId && previous ? '<button type="button" data-act="fillFromLatest">Popuni iz prethodne strane</button>' : ''}</div></div>
+    <div class="page-heading"><div><p class="eyebrow">${esc(project.name)} · ${esc(journal.title)}</p><h1 id="entryNumberHeading">${editingEntryId ? 'Izmena' : 'Nova'} strana br. ${number}</h1><p id="dateHint" class="muted"></p></div><div class="form-heading-actions">${previous ? `<button type="button" class="secondary mobile-reference-button" data-act="togglePrevious">Pogledaj prethodnu stranu ${previous.number}</button>` : ''}${!editingEntryId && previous ? '<button type="button" data-act="fillFromLatest">Popuni iz prethodne strane</button>' : ''}</div></div>
+    ${numberingChanges(journal).length?'<p class="warning no-print">Postojeći listovi imaju neusaglašenu numeraciju. Pre prenumerisanja proverite odštampane i potpisane listove.</p>':''}
     <section class="form-section"><h2>Osnovno</h2><div class="grid"><label><span>Datum <b class="required">*</b></span><input name="date" type="date" required value="${esc(entry.date)}"></label><div id="weekendWarning" class="warning" hidden>Izabrani datum je subota ili nedelja. Možete ga sačuvati ako se tog dana radilo.</div></div></section>
     <section class="form-section"><h2>Radno vreme</h2><div class="compact-table"><div class="compact-row compact-head"><span>Smena</span><span>Od</span><span>Do</span><span>Ukupno časova</span></div>${hourRows([1])}</div>${entryAccordion('II i III smena',`<div class="compact-table">${hourRows([2,3])}</div>`,hasExtraHours)}</section>
     <section class="form-section"><h2>Radnici i mehanizacija</h2>${staffRows([1])}${entryAccordion('Radnici i mehanizacija – II i III smena',staffRows([2,3]),hasExtraStaff)}</section>
@@ -1048,6 +1168,7 @@ async function buildDiaryPdf(project,journal,entries,cover,onPage,check){
 }
 async function exportDiaryPdf(project,journal,scope,mode,explicitRange=null){
  if(pdfBusy||!journal)return;
+ if(numberingChanges(journal).length&&!window.confirm('Dnevnik ima neusaglašenu staru numeraciju. Preporučujemo da je proverite u pregledu listova. Izvesti PDF sa postojećim brojevima?'))return;
  const range=scope==='range'?(explicitRange||rangeValues()):null;if(scope==='range'&&!range)return;
  const entries=orderedEntries(journal).filter(e=>!range||(e.number>=range.from&&e.number<=range.to));if(!entries.length)return;
  if(!window.html2canvas||!window.jspdf?.jsPDF){alert('PDF biblioteka nije učitana. Osvežite aplikaciju.');return;}
@@ -1069,6 +1190,7 @@ async function exportZipArchive(){
  const active=$('zipActive')?.checked,archived=$('zipArchived')?.checked,includeCover=$('zipCover')?.checked;
  const rows=allJournals().filter(({journal})=>journal.status==='finished'?archived:active).map(({project,journal})=>({project,journal,companyId:project.companyId||'none',companyName:projectCompany(project)?.name||journal.contractor||'Bez izvođača',investorId:project.investorId||'name:'+dashInvestor(project,journal),investorName:projectInvestor(project)?.name||project.investor||dashInvestor(project,journal)}));
  if(!rows.length){alert('Nema dnevnika za izabrane opcije.');return;}
+ if(rows.some(r=>numberingChanges(r.journal).length)&&!window.confirm('Neki dnevnici imaju neusaglašenu staru numeraciju. Izvesti ZIP sa postojećim brojevima?'))return;
  pdfBusy=true;let progress;
  try{
  const snapshot=JSON.stringify({...state,exportedAt:new Date().toISOString()},null,2);
@@ -1252,6 +1374,12 @@ function updateDateHint() {
   if (!input || !hint) return;
   hint.textContent = input.value ? `${formatDate(input.value)} · ${weekday(input.value)}. Datum možete ručno promeniti.` : 'Izaberite datum.';
   if (warning) warning.hidden = !isWeekend(input.value);
+  const journal=activeJournal(),heading=$('entryNumberHeading');
+  if(journal&&heading&&input.value){
+    const existing=editingEntryId&&journal.entries.find(e=>e.id===editingEntryId);
+    const number=existing&&existing.date===input.value?existing.number:entryNumberForDate(journal,input.value,editingEntryId);
+    heading.textContent=(editingEntryId?'Izmena':'Nova')+' strana br. '+number;
+  }
 }
 
 function updateTotalWorkers() {
@@ -1359,47 +1487,52 @@ function enforcePdfLineLimit(field,event){
  }
  pdfAccepted.set(field,{value:field.value,lines});pdfLineStatus(field);return true;
 }
-function saveCurrentEntry() {
-  const form = $('entryForm');
-  const journal = activeJournal();
-  if (!form || !journal) return null;
-  for(const field of form.querySelectorAll('[data-time24]'))if(!field.checkValidity()){field.closest('details')?.setAttribute('open','');field.reportValidity();field.focus();return null;}
-  for(const field of [form.elements.work,form.elements.remarks]){if(!editingEntryId&&field&&pdfLineStatus(field)>19){field.closest('details')?.setAttribute('open','');field.focus();setStatus('Tekst prelazi 19 linija. Skratite ga pre završetka lista.');return null;}}
-  const values = formObject(form);
-  if (!values.date) values.date = today();
-  if (editingEntryId) {
-    const existing = journal.entries.find(item => item.id === editingEntryId);
-    if (!existing) return null;
-    Object.assign(existing, values);
-    journal.updatedAt = new Date().toISOString();
-    if(!persist(`Strana ${existing.number} je automatski sačuvana.`)){setStatus("Greška pri čuvanju lista. Pokušajte ponovo.");return null;}
-    return {number: existing.number, edited: true};
+function saveEditedEntry(project,journal,values,form,message){
+  const existing=journal.entries.find(e=>e.id===editingEntryId);
+  if(!existing)return null;
+  const replacement={...journal,entries:journal.entries.map(e=>e.id===existing.id?{...e,...values}:e),updatedAt:new Date().toISOString()};
+  if(values.date!==existing.date){
+    const planned=numberedEntries(replacement);
+    if(!confirmRenumbering(numberingChanges(journal,planned).length,'Promeniti datum lista?')){
+      form.elements.date.value=existing.date;
+      values={...values,date:existing.date};
+      replacement.entries=journal.entries.map(e=>e.id===existing.id?{...e,...values}:e);
+    }else applyJournalNumbering(replacement);
   }
-  const number = Number(journal.draft?.number) || nextNumber(journal);
-  const previousLastNumber=journal.lastNumber,previousDraft=journal.draft;
-  journal.entries.push(normalizeEntry({...values, id: uid(), number}));
-  journal.lastNumber = number;
-  journal.draft = null;
-  journal.updatedAt = new Date().toISOString();
-  if(!persist(`Strana ${number} je automatski sačuvana.`)){journal.entries.pop();journal.lastNumber=previousLastNumber;journal.draft=previousDraft;setStatus("Greška pri čuvanju lista. Pokušajte ponovo.");return null;}
-  return {number, edited: false};
+  if(!commitJournalNumbering(project,journal,replacement,state.trash,message))return null;
+  updateDateHint();
+  return replacement.entries.find(e=>e.id===existing.id);
 }
-
-function autoSaveEntryDraft() {
-  const form = $('entryForm');
-  const journal = activeJournal();
-  if (!form || !journal) return false;
-  const values = formObject(form);
-  if (!values.date) values.date = today();
-  if (editingEntryId) {
-    const existing = journal.entries.find(item => item.id === editingEntryId);
-    if (!existing) return false;
-    Object.assign(existing, values);
-  } else {
-    journal.draft = {...values, number: Number(journal.draft?.number) || nextNumber(journal), savedAt: new Date().toISOString()};
+function saveCurrentEntry(){
+  const form=$('entryForm'),project=activeProject(),journal=activeJournal();
+  if(!form||!project||!journal)return null;
+  if(!form.elements.date.value){form.elements.date.reportValidity();setStatus('Izaberite datum lista.');return null;}
+  for(const field of form.querySelectorAll('[data-time24]'))if(!field.checkValidity()){field.closest('details')?.setAttribute('open','');field.reportValidity();field.focus();return null;}
+  for(const field of [form.elements.work,form.elements.remarks])if(!editingEntryId&&field&&pdfLineStatus(field)>19){field.closest('details')?.setAttribute('open','');field.focus();setStatus('Tekst prelazi 19 linija. Skratite ga pre završetka lista.');return null;}
+  const values=formObject(form);
+  if(editingEntryId){
+    const saved=saveEditedEntry(project,journal,values,form,'Izmene lista su sačuvane.');
+    return saved?{number:saved.number,edited:true}:null;
   }
-  journal.updatedAt = new Date().toISOString();
-  return persist('');
+  const entry=normalizeEntry({...values,id:uid(),number:nextNumber(journal),entryOrder:nextEntryOrder(journal)});
+  const replacement=applyJournalNumbering({...journal,draft:null,updatedAt:new Date().toISOString()},[...journal.entries,entry]);
+  if(!confirmRenumbering(numberingChanges(journal,replacement.entries).length,'Sačuvati list na odgovarajuće mesto po datumu?'))return null;
+  const number=replacement.entries.find(e=>e.id===entry.id).number;
+  if(!commitJournalNumbering(project,journal,replacement,state.trash,`Strana ${number} je automatski sačuvana.`))return null;
+  return {number,edited:false};
+}
+function autoSaveEntryDraft(){
+  const form=$('entryForm'),project=activeProject(),journal=activeJournal();
+  if(!form||!project||!journal)return false;
+  const values=formObject(form);
+  if(editingEntryId){
+    const existing=journal.entries.find(e=>e.id===editingEntryId);
+    if(!existing)return false;
+    if(!values.date)values.date=existing.date;
+    return !!saveEditedEntry(project,journal,values,form,'');
+  }
+  const replacement={...journal,draft:{...values,number:entryNumberForDate(journal,values.date||journal.start),savedAt:new Date().toISOString()},updatedAt:new Date().toISOString()};
+  return commitJournalNumbering(project,journal,replacement,state.trash,'');
 }
 
 function scheduleEntryAutosave() {
@@ -1476,7 +1609,9 @@ document.addEventListener('click', event => {
   if(action==='supportSubmit'){window.smartSupport?.();return;}
   if(action==='startTutorial'){showTutorial();return;}
   if(action==='showNews'){showNews();return;}
-  if(action==='restoreTrash'){const t=state.trash.find(x=>x.id===id);if(companyReadOnly(projectCompany(state.projects.find(p=>p.id===t?.projectId)))){setStatus('Arhivirana firma je dostupna samo za pregled.');return;}restoreTrash(id);return;}
+  if(action==='restoreTrash'){restoreTrash(id);return;}
+  if(action==='restoreSelectedTrash'){restoreTrash(Array.from(document.querySelectorAll('[data-trash-select]:checked'),e=>e.value));return;}
+  if(action==='repairNumbering'){repairNumbering(id);return;}
   if(action==='favoriteDiary'){const found=locateJournal(id);if(found&&!companyReadOnly(projectCompany(found.project))){found.journal.favorite=!found.journal.favorite;persist('');render();}return;}
   if(['requestExpand','requestChange','requestSuccessor','requestArchive','licenseHistory'].includes(action)){
     window.smartCompanyRequest?.(action,state.companies.find(c=>c.id===id)||null);return;
@@ -1668,11 +1803,13 @@ document.addEventListener('click', event => {
     }
   } else if (action === 'deleteEntry' && journal) {
     const entry = journal.entries.find(item => item.id === id);
-    if (entry && window.confirm(`Premestiti list ${entry.number} u korpu? Broj se neće ponovo koristiti.`)) {
-      state.trash.push({id:uid(),kind:'entry',projectId:project.id,journalId:journal.id,item:entry,label:journal.title,deletedAt:new Date().toISOString()});
-      journal.entries = journal.entries.filter(item => item.id !== id);
-      persist('Strana dnevnika je obrisana.');
-      render();
+    if(entry){
+      const replacement=applyJournalNumbering({...journal,updatedAt:new Date().toISOString()},journal.entries.filter(e=>e.id!==id));
+      const changed=numberingChanges(journal,replacement.entries).length;
+      const prompt=`Premestiti list ${entry.number} u korpu? List može biti vraćen na svoje mesto po datumu.`;
+      if(changed?!confirmRenumbering(changed,prompt):!window.confirm(prompt))return;
+      const trash=[...state.trash,{id:uid(),kind:'entry',projectId:project.id,journalId:journal.id,item:{...entry},label:journal.title,deletedAt:new Date().toISOString()}];
+      if(commitJournalNumbering(project,journal,replacement,trash,'Strana dnevnika je obrisana.'))render();
     }
   } else if (action === 'fillFromLatest' && journal) {
     const source = orderedEntries(journal).at(-1);
@@ -1689,7 +1826,7 @@ document.addEventListener('click', event => {
       entryDraft = null;
       tab = 'new';
       render();
-      setStatus(`Otvorena je nova strana ${nextNumber(journal)}.`);
+      setStatus(`Otvorena je nova strana ${nextNumber(activeJournal())}.`);
       notifySavedEntry(saved.number);
       window.scrollTo({top: 0, behavior: 'smooth'});
     }
@@ -1875,12 +2012,15 @@ document.addEventListener('submit', event => {
     if (journalDraft?.journal?.id) {
       const existing = owner.journals.find(item => item.id === journalDraft.journal.id);
       delete values.contractor;delete values.contractorAddress;delete values.contractorCity;
-      Object.assign(existing, values);
-      existing.updatedAt = new Date().toISOString();
+      const replacement={...existing,...values,updatedAt:new Date().toISOString()};
+      if(Number(values.first)!==Number(existing.first)){
+        applyJournalNumbering(replacement);
+        if(!confirmRenumbering(numberingChanges(existing,replacement.entries).length,'Promeniti početni broj lista?'))return;
+      }
+      if(!commitJournalNumbering(owner,existing,replacement,state.trash,'Podaci građevinskog dnevnika su ažurirani.'))return;
       state.activeCompanyId = owner.companyId;
       state.activeProjectId = owner.id;
       state.activeJournalId = existing.id;
-      persist('Podaci građevinskog dnevnika su ažurirani.');
     } else {
       const company=projectCompany(owner);if(!company||company.archived){setStatus('Izaberite aktivnu firmu.');return;}
       const created = normalizeJournal({...values, contractor:company.name,contractorAddress:company.address,contractorCity:company.city,id: uid(), entries: [], lastNumber: values.first - 1});
@@ -2085,3 +2225,4 @@ function preparePhysicalPrint(){
 function clearPhysicalPrint(){document.body.classList.remove('physical-print-ready');document.getElementById('physicalPrintRoot')?.remove();}
 window.addEventListener('beforeprint',preparePhysicalPrint);
 window.addEventListener('afterprint',clearPhysicalPrint);
+
