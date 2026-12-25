@@ -128,7 +128,7 @@ async function open(){
  if(!cache.data)cache.data={projects:[]};
  saveCache();gate.hidden=true;layout.hidden=false;updateExpiryNotice();
  const finishOpen=()=>{if(local?.dirty&&local.revision!==remote.revision)conflict();else{window.smartAutoNumbering?.();void sync();}};
- if(!started){started=true;const script=document.createElement('script');script.src='./app.js?v=auto-sheet-numbering-20261220';script.onload=()=>{toolbar();finishOpen();void loadAdminMessages();void startAdminNotifications();};document.body.append(script);}
+ if(!started){started=true;const script=document.createElement('script');script.src='./app.js?v=journal-cover-20261225';script.onload=()=>{toolbar();finishOpen();void loadAdminMessages();void startAdminNotifications();};document.body.append(script);}
  else{window.smartReceive?.(cache.data);toolbar();finishOpen();void startAdminNotifications();}
 }
 function toolbar(){

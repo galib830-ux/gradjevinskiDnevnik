@@ -393,7 +393,7 @@ function activeProject() {
 function companyLimit(){return Math.max(1,Number(window.SmartCloud.profile?.company_limit)||1);}
 function activeCompanyCount(){return state.companies.filter(c=>!c.archived).length;}
 function companyReadOnly(company=activeCompany()){return !!company?.archived;}
-const archivedReadActions=['activateCompany','addCompany','cancelForms','openSettingsPage','diaryDrill','diaryLevel','openJournal','continueDiary','diaryPrint','diaryPdf','viewEntry','downloadEntry','exportZip','exportData','toggleSheetFullscreen','showSamplePdf','hideSamplePdf','chooseExport','cancelExport','confirmExport','exportPdf','shareReadyPdf','downloadReadyPdf','openPdfMail','printSingleOptions','printShown','printJournal','previewRange','printRange','supportSubmit','licenseHistory','requestExpand','startTutorial','showNews','requestStorage'];
+const archivedReadActions=['activateCompany','addCompany','cancelForms','openSettingsPage','diaryDrill','diaryLevel','openJournal','continueDiary','diaryPrint','diaryPdf','viewEntry','downloadEntry','openCover','coverPdf','exportZip','exportData','toggleSheetFullscreen','showSamplePdf','hideSamplePdf','chooseExport','cancelExport','confirmExport','exportPdf','shareReadyPdf','downloadReadyPdf','openPdfMail','printSingleOptions','printShown','printJournal','previewRange','printRange','supportSubmit','licenseHistory','requestExpand','startTutorial','showNews','requestStorage'];
 function companyCanAdd(){return activeCompanyCount()<companyLimit();}
 function companyNameValid(company){return !!(company.name?.trim()&&company.address?.trim()&&company.city?.trim()&&/^[0-9]{9}$/.test(company.pib||'')&&/^[0-9]{8}$/.test(company.regNumber||''));}
 function activeCompany() {
@@ -556,6 +556,8 @@ function render() {
   else if (tab === 'entries') view.innerHTML = journal ? renderEntries(project, journal) : renderNoContext();
   else if (tab === 'new') view.innerHTML = journal ? renderEntryForm(project, journal) : renderNoContext();
   else if (tab === 'preview') view.innerHTML = renderSingleEntry(project,journal);
+  else if (tab === 'cover') view.innerHTML = journal ? renderCoverEditor(project,journal) : renderNoContext();
+  else if (tab === 'coverPreview') view.innerHTML = journal ? renderCoverPreview(project,journal) : renderNoContext();
   else if (tab === 'print') view.innerHTML = renderPrint(project, journal);
   else if (tab === 'backup') view.innerHTML = renderBackup();
   else if (tab === 'copies') view.innerHTML = renderCopies();
@@ -565,7 +567,7 @@ function render() {
   else if(tab==='admin'){view.innerHTML=homeBackButton()+'<div id="adminPageHost"></div>';if(window.SmartCloud.profile?.is_admin)void window.smartShowAdmin?.($('adminPageHost'));else $('adminPageHost').textContent='Nemate pristup administraciji.';}
   if(['print','preview'].includes(tab)&&!showSamplePdf&&journal)view.insertAdjacentHTML('afterbegin',numberingWarning(journal));
   if(['master','companies','investors','projects','settings','help','trash','copies'].includes(tab))view.insertAdjacentHTML('afterbegin',homeBackButton());
-  if(companyReadOnly() && ['dashboard','journals','backup','projects','investors','entries','preview','print','trash'].includes(tab)){
+  if(companyReadOnly() && ['dashboard','journals','backup','projects','investors','entries','preview','print','cover','coverPreview','trash'].includes(tab)){
     view.insertAdjacentHTML('afterbegin','<p class="warning no-print">Arhivirana firma — dnevnici su dostupni samo za pregled i preuzimanje.</p>');
     view.querySelectorAll('button[data-go="new"],button[data-act]').forEach(b=>{if(b.dataset.go==='new'||!archivedReadActions.includes(b.dataset.act))b.disabled=true;});
     if(['projects','investors'].includes(tab))view.querySelectorAll('form input,form select,form button').forEach(e=>e.disabled=true);
@@ -575,7 +577,7 @@ function render() {
   if(tab==='new')initPdfLineLimits();
   applyScript();watchScript();
   alignJournalRules(view);
-  if(tab==='preview')setupSheetZoom();
+  if(tab==='preview'||tab==='coverPreview')setupSheetZoom();
   if (tab === 'new' && !editingEntryId) window.setTimeout(() => document.querySelector('#entryForm [name="work"]')?.focus(), 40);
 }
 
@@ -598,7 +600,7 @@ function navIcon(key) {
 function homeBackButton(){return '<button type="button" class="workspace-back no-print" data-go="dashboard"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7M5 12h14"/></svg><span>Radna površina</span></button>';}
 function renderNavigation(){
  const admin=!!window.SmartCloud.profile?.is_admin;
- const activeTab=['entries','new','print','preview'].includes(tab)?'journals':['companies','investors','projects'].includes(tab)?'master':tab;
+ const activeTab=['entries','new','print','preview','cover','coverPreview'].includes(tab)?'journals':['companies','investors','projects'].includes(tab)?'master':tab;
  const name=window.SmartCloud.displayName||'Korisnik';
  const initials=String(name).trim().split(/\s+/).slice(0,2).map(x=>x[0]?.toUpperCase()||'').join('')||'K';
  const item=(key,label,icon)=>'<button type="button" data-go="'+key+'" class="'+(activeTab===key?'active':'')+'"'+(activeTab===key?' aria-current="page"':'')+'>'+navIcon(icon||key)+'<span>'+label+'</span>'+(key==='admin'&&window.smartPendingOfferCount?'<span class="offer-sidebar-count">'+esc(window.smartPendingOfferCount>99?'99+':window.smartPendingOfferCount)+'</span>':'')+'</button>';
@@ -613,7 +615,7 @@ function renderMasterData() {
 
 function renderContextBar() {
   const bar = $('projectBar');
-  if (['dashboard', 'master', 'companies', 'investors', 'projects', 'journals', 'backup', 'settings','help','trash','entries','preview','admin','copies'].includes(tab)) {
+  if (['dashboard', 'master', 'companies', 'investors', 'projects', 'journals', 'backup', 'settings','help','trash','entries','preview','cover','coverPreview','admin','copies'].includes(tab)) {
     bar.innerHTML = '';
     return;
   }
@@ -646,7 +648,7 @@ function dashTradeIcon(journal){
 function dashCount(journal){const n=journal.entries.length;return n+' '+(n%10===1&&n%100!==11?'list':n%10>=2&&n%10<=4&&!(n%100>=12&&n%100<=14)?'lista':'listova');}
 function dashboardRow({project,journal}){
  const archived=journal.status==='finished',id=esc(journal.id);
- return '<article class="dash-diary-row"><button type="button" class="dash-diary-open" data-act="openJournal" data-id="'+id+'">'+dashTradeIcon(journal)+'<span class="dash-diary-name"><strong>'+esc(dashInvestor(project,journal))+'</strong><small class="dash-diary-title">'+esc(journal.title)+'</small><small class="dash-object">'+dashIcon('pin')+'<span>'+esc(project.name)+(archived?' · Arhiviran':'')+'</span></small></span></button><span class="dash-list-count">'+dashIcon('file')+'<span>'+dashCount(journal)+'</span></span><span class="dash-modified">'+formatDate((journal.updatedAt||journal.start||'').slice(0,10))+'</span><div class="dash-row-actions"><details class="entry-menu dash-diary-menu"><summary aria-label="Opcije dnevnika">'+pageIcon('more')+'</summary><div class="entry-menu-items"><button type="button" data-act="favoriteDiary" data-id="'+id+'">'+(journal.favorite?'★ Ukloni iz omiljenih':'☆ Dodaj u omiljene')+'</button><button type="button" data-act="openJournal" data-id="'+id+'">'+pageIcon('eye')+' Pregledaj listove</button><button type="button" data-act="diaryPrint" data-id="'+id+'" '+(journal.entries.length?'':'disabled')+'>'+pageIcon('print')+' Štampa</button><button type="button" data-act="diaryPdf" data-id="'+id+'" '+(journal.entries.length?'':'disabled')+'>'+pageIcon('download')+' PDF</button><button type="button" data-act="editJournal" data-id="'+id+'">'+pageIcon('edit')+' Podaci dnevnika</button><button type="button" data-act="archiveDiary" data-id="'+id+'">'+(archived?'Vrati iz arhive':'Arhiviraj')+'</button></div></details></div></article>';
+ return '<article class="dash-diary-row"><button type="button" class="dash-diary-open" data-act="openJournal" data-id="'+id+'">'+dashTradeIcon(journal)+'<span class="dash-diary-name"><strong>'+esc(dashInvestor(project,journal))+'</strong><small class="dash-diary-title">'+esc(journal.title)+'</small><small class="dash-object">'+dashIcon('pin')+'<span>'+esc(project.name)+(archived?' · Arhiviran':'')+'</span></small></span></button><span class="dash-list-count">'+dashIcon('file')+'<span>'+dashCount(journal)+'</span></span><span class="dash-modified">'+formatDate((journal.updatedAt||journal.start||'').slice(0,10))+'</span><div class="dash-row-actions"><details class="entry-menu dash-diary-menu"><summary aria-label="Opcije dnevnika">'+pageIcon('more')+'</summary><div class="entry-menu-items"><button type="button" data-act="favoriteDiary" data-id="'+id+'">'+(journal.favorite?'★ Ukloni iz omiljenih':'☆ Dodaj u omiljene')+'</button><button type="button" data-act="openJournal" data-id="'+id+'">'+pageIcon('eye')+' Pregledaj listove</button><button type="button" data-act="diaryPrint" data-id="'+id+'" '+(journal.entries.length?'':'disabled')+'>'+pageIcon('print')+' Štampa</button><button type="button" data-act="diaryPdf" data-id="'+id+'" '+(journal.entries.length?'':'disabled')+'>'+pageIcon('download')+' PDF</button><button type="button" data-act="editJournal" data-id="'+id+'">'+pageIcon('edit')+' Podaci dnevnika</button><button type="button" data-act="openCover" data-id="'+id+'">'+pageIcon('eye')+' Naslovna strana</button><button type="button" data-act="archiveDiary" data-id="'+id+'">'+(archived?'Vrati iz arhive':'Arhiviraj')+'</button></div></details></div></article>';
 }
 function renderDashboard(){
  const journals=allJournals(activeCompany()?.id),active=journals.filter(x=>x.journal.status!=='finished'),query=dashboardSearch.trim().toLocaleLowerCase('sr-Latn');
@@ -703,7 +705,7 @@ function journalBrowserRows(archived, path = [], query = '') {
 function hierarchyJournalCard(project,journal){
  const archived=journal.status==='finished',id=esc(journal.id);
  const date=journal.updatedAt?formatDate(journal.updatedAt.slice(0,10)):'—';
- return `<article class="browser-journal-row"><button type="button" class="browser-row-main" data-act="openJournal" data-id="${id}">${dashTradeIcon(journal)}<span class="browser-row-info"><strong>${esc(journal.title)}</strong><small>${esc(dashCount(journal))} · ${archived?'Arhiviran':'Aktivan'}</small><small>Poslednja izmena: ${esc(date)}</small></span><span class="browser-chevron" aria-hidden="true">›</span></button><details class="entry-menu"><summary aria-label="Opcije dnevnika">${pageIcon('more')}</summary><div class="entry-menu-items"><button type="button" data-act="favoriteDiary" data-id="${id}">${journal.favorite?'★ Ukloni iz omiljenih':'☆ Dodaj u omiljene'}</button><button type="button" data-act="openJournal" data-id="${id}">${pageIcon('eye')} Pregledaj listove</button><button type="button" data-act="diaryPrint" data-id="${id}" ${journal.entries.length?'':'disabled'}>${pageIcon('print')} Štampa</button><button type="button" data-act="diaryPdf" data-id="${id}" ${journal.entries.length?'':'disabled'}>${pageIcon('download')} PDF</button><button type="button" data-act="editJournal" data-id="${id}">${pageIcon('edit')} Podaci dnevnika</button><button type="button" data-act="archiveDiary" data-id="${id}">${archived?'Vrati iz arhive':'Arhiviraj'}</button><button type="button" class="entry-delete" data-act="deleteJournal" data-id="${id}">${pageIcon('trash')} Premesti u korpu</button></div></details></article>`;
+ return `<article class="browser-journal-row"><button type="button" class="browser-row-main" data-act="openJournal" data-id="${id}">${dashTradeIcon(journal)}<span class="browser-row-info"><strong>${esc(journal.title)}</strong><small>${esc(dashCount(journal))} · ${archived?'Arhiviran':'Aktivan'}</small><small>Poslednja izmena: ${esc(date)}</small></span><span class="browser-chevron" aria-hidden="true">›</span></button><details class="entry-menu"><summary aria-label="Opcije dnevnika">${pageIcon('more')}</summary><div class="entry-menu-items"><button type="button" data-act="favoriteDiary" data-id="${id}">${journal.favorite?'★ Ukloni iz omiljenih':'☆ Dodaj u omiljene'}</button><button type="button" data-act="openJournal" data-id="${id}">${pageIcon('eye')} Pregledaj listove</button><button type="button" data-act="diaryPrint" data-id="${id}" ${journal.entries.length?'':'disabled'}>${pageIcon('print')} Štampa</button><button type="button" data-act="diaryPdf" data-id="${id}" ${journal.entries.length?'':'disabled'}>${pageIcon('download')} PDF</button><button type="button" data-act="editJournal" data-id="${id}">${pageIcon('edit')} Podaci dnevnika</button><button type="button" data-act="openCover" data-id="${id}">${pageIcon('eye')} Naslovna strana</button><button type="button" data-act="archiveDiary" data-id="${id}">${archived?'Vrati iz arhive':'Arhiviraj'}</button><button type="button" class="entry-delete" data-act="deleteJournal" data-id="${id}">${pageIcon('trash')} Premesti u korpu</button></div></details></article>`;
 }
 function browserCount(n,one,few,many){return n+' '+(n%10===1&&n%100!==11?one:n%10>=2&&n%10<=4&&!(n%100>=12&&n%100<=14)?few:many);}
 function renderJournalBrowser(archived){
@@ -1059,7 +1061,7 @@ function renderEntries(project, journal) {
   <div class="entry-compact-top"><button type="button" data-go="${journalReturnTab}" class="entry-back"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7M5 12h14"/></svg> ${journalReturnTab==='dashboard'?'Radna površina':journalReturnTab==='backup'?'Arhiva':journalReturnTab==='projects'?'Objekti':'Moji dnevnici'}</button><details class="entry-menu entry-journal-menu"><summary aria-label="Opcije dnevnika" title="Opcije dnevnika">${pageIcon('more')}</summary><div class="entry-menu-items"><button type="button" data-act="editActiveJournal">${pageIcon('edit')} Podaci dnevnika</button><label class="entry-switch"><span>Promeni dnevnik</span><select id="activeJournalSelect">${options}</select></label><button type="button" data-act="favoriteDiary" data-id="${esc(journal.id)}">${journal.favorite?'★ Ukloni iz omiljenih':'☆ Dodaj u omiljene'}</button><button type="button" data-act="archiveDiary" data-id="${esc(journal.id)}">${archived?'Vrati iz arhive':'Arhiviraj'}</button></div></details></div>
   <div class="entry-heading"><h1>${esc(dashInvestor(project,journal))}</h1><p class="entry-diary-title">${esc(journal.title)}</p><p class="entry-object">${dashIcon('pin')}<span>${esc(project.name)}</span></p><div class="entry-meta"><span class="status-badge ${archived?'finished':''}">${archived?'Arhiviran':'Aktivan'}</span><span class="muted">${journal.entries.length} popunjenih listova</span></div></div>
   ${numberingWarning(journal)}
-  <div class="entry-toolbar"><button type="button" class="primary entry-new" data-go="new">${pageIcon("plus")} Novi list</button>${entryExportButtons(journal.entries.length)}</div>
+  <div class="entry-toolbar"><button type="button" class="primary entry-new" data-go="new">${pageIcon("plus")} Novi list</button>${entryExportButtons(journal.entries.length)}<button type="button" class="entry-cover-button" data-go="cover">${pageIcon("eye")}<span>Naslovna strana</span></button></div>
   <div class="entry-compact-search"><label class="entry-search-field">${dashIcon('search')}<input id="entrySearch" aria-label="Pretraga listova" type="search" value="${esc(searchQuery)}" placeholder="Pretraži listove..."></label><label class="entry-sort-field" title="Redosled listova"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M3 12h12M3 18h6m9-3v6m-3-3 3 3 3-3"/></svg><select id="entrySort" aria-label="Redosled listova"><option value="newest"${sortMode==='newest'?' selected':''}>Najnovije prvo</option><option value="oldest"${sortMode==='oldest'?' selected':''}>Najstarije prvo</option></select></label></div>
   <div class="entry-list"><div class="entry-list-title"><h2>${query?'Rezultati pretrage':'Listovi dnevnika'}</h2><span class="muted">${entries.length} / ${journal.entries.length}</span></div>${entries.length?'<div class="entry-table-head"><span>List</span><span>Datum</span><span>Opis rada</span><span></span></div>'+entries.map(entryRow).join(''):'<div class="empty">'+(query?'Nema rezultata pretrage.':'Nema sačuvanih strana.')+'</div>'}</div></section>`;
 }
@@ -1199,20 +1201,21 @@ async function buildDiaryPdf(project,journal,entries,cover,onPage,check){
 }
 async function exportDiaryPdf(project,journal,scope,mode,explicitRange=null){
  if(pdfBusy||!journal)return;
- if(numberingChanges(journal).length&&!window.confirm('Dnevnik ima neusaglašenu staru numeraciju. Preporučujemo da je proverite u pregledu listova. Izvesti PDF sa postojećim brojevima?'))return;
+ const coverOnly=scope==='cover';
+ if(!coverOnly&&numberingChanges(journal).length&&!window.confirm('Dnevnik ima neusaglašenu staru numeraciju. Preporučujemo da je proverite u pregledu listova. Izvesti PDF sa postojećim brojevima?'))return;
  const range=scope==='range'?(explicitRange||rangeValues()):null;if(scope==='range'&&!range)return;
- const entries=orderedEntries(journal).filter(e=>!range||(e.number>=range.from&&e.number<=range.to));if(!entries.length)return;
+ const entries=coverOnly?[]:orderedEntries(journal).filter(e=>!range||(e.number>=range.from&&e.number<=range.to));if(!coverOnly&&!entries.length)return;
  if(!window.html2canvas||!window.jspdf?.jsPDF){alert('PDF biblioteka nije učitana. Osvežite aplikaciju.');return;}
  pdfBusy=true;preparedPdf=null;
- const cover=scope==='all'&&state.settings.cover,total=entries.length+(cover?1:0);
+ const cover=coverOnly||(scope==='all'&&state.settings.cover),total=entries.length+(cover?1:0);
  let progress;
  try{
  progress=exportProgress('pdf','Priprema PDF dokumenta',journal.title);
  progress.update({percent:0,phase:'Generisanje stranica…',pages:'Obrađeno 0 od '+total+' stranica'});await exportYield();
  const blob=await buildDiaryPdf(project,journal,entries,cover,(n,t)=>progress.update({percent:95*n/t,phase:n===t?'Formiranje PDF-a…':'Generisanje stranica…',pages:'Obrađeno '+n+' od '+t+' stranica'}),progress.check);
- const filename=archiveName(project.name)+' - '+archiveName(journal.title)+' - '+entries[0].number+'-'+entries.at(-1).number+'.pdf';
+ const filename=archiveName(project.name)+' - '+archiveName(journal.title)+' - '+(coverOnly?'Naslovna strana':entries[0].number+'-'+entries.at(-1).number)+'.pdf';
  const file=new File([blob],filename,{type:'application/pdf'});
- progress.ready(file,entries.length+' listova'+(cover?' + naslovna strana':''),mode);
+ progress.ready(file,coverOnly?'Naslovna strana (1 A4 list)':entries.length+' listova'+(cover?' + naslovna strana':''),mode);
  }catch(e){if(progress)progress.fail(e);else alert(e.message);}finally{pdfBusy=false;}
 }
 async function exportZipArchive(){
@@ -1309,11 +1312,77 @@ function shiftRow(entry, index) {
   return `<div class="shift-line"><b>${label} smena</b><span>od ${esc(entry[`shift${index}From`] || '—')}</span><span>do ${esc(entry[`shift${index}To`] || '—')}</span><span>${esc(entry[`shift${index}Hours`] || '—')} čas.</span></div>`;
 }
 
+function validCoverDate(value){
+  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+  const date=new Date(value+'T00:00:00Z');
+  return !Number.isNaN(date.getTime())&&date.toISOString().slice(0,10)===value;
+}
+function coverDates(journal){
+  const dates=(journal.entries||[]).map(e=>e.date).filter(validCoverDate).sort();
+  const automaticStart=dates[0]||(validCoverDate(journal.start)?journal.start:'');
+  const manualStart=validCoverDate(journal.coverStartDate)?journal.coverStartDate:'';
+  return {automaticStart,manualStart,start:manualStart||automaticStart,end:validCoverDate(journal.coverEndDate)?journal.coverEndDate:'',first:dates[0]||'',last:dates.at(-1)||''};
+}
+function coverValues(project,journal){
+  const investor=projectInvestor(project),company=projectCompany(project);
+  return {contractor:journal.contractor||company?.name||'',investor:journal.investorName??investor?.name??project.investor??'',responsible:journal.responsible||'',supervision:journal.supervision||'',object:project.name||'',location:project.location||'',trade:journal.trade||journal.title||''};
+}
+function coverBackButton(target,label){return '<button type="button" class="entry-back" data-go="'+target+'">← '+label+'</button>';}
+function renderCoverEditor(project,journal){
+  const fields=coverValues(project,journal),dates=coverDates(journal),readOnly=companyReadOnly(projectCompany(project));
+  const auto=(label,value)=>`<label class="cover-editor-field"><span>${esc(label)} <small class="muted">Automatski</small></span><input readonly value="${esc(value)}" placeholder="Nije uneto"></label>`;
+  const signatory=(label,name,value)=>`<label class="cover-editor-field"><span>${esc(label)} <small class="muted">Podaci dnevnika</small></span><input name="${name}" value="${esc(value)}" placeholder="Ime i prezime" ${readOnly?'readonly':''}></label>`;
+  return `<section class="panel form-panel cover-editor"><div class="entry-compact-top">${coverBackButton('entries','Nazad na listove')}</div><div class="page-heading"><div><p class="eyebrow">${esc(project.name)} · ${esc(journal.title)}</p><h1>Naslovna strana</h1><p class="muted">Podaci se preuzimaju iz ovog dnevnika. Dopunite samo ono što nedostaje.</p></div></div>
+  <form id="coverForm" data-journal="${esc(journal.id)}" novalidate><div class="grid">
+  ${auto('Izvođač',fields.contractor)}${auto('Investitor',fields.investor)}
+  ${signatory('Odgovorni izvođač','responsible',fields.responsible)}${signatory('Nadzorni organ','supervision',fields.supervision)}
+  ${auto('Objekat',fields.object)}${auto('Mesto',fields.location)}${auto('Vrsta radova',fields.trade)}</div>
+  <p class="muted">Odgovorna lica se čuvaju u podacima dnevnika i koriste i na njegovim listovima.</p>
+  <div class="cover-dates"><h2>Period radova</h2><div class="grid">
+  <div class="cover-date-group"><label><span>Početak radova</span><input name="coverStartDate" type="date" value="${esc(dates.start)}" ${!dates.manualStart||readOnly?'disabled':''}></label>
+  <label class="cover-auto-choice"><input type="checkbox" name="coverStartAuto" ${dates.manualStart?'':'checked'} ${readOnly?'disabled':''}><span>Automatski prema prvom listu</span></label><small class="muted">${dates.first?'Datum najranijeg sačuvanog lista.':'Dok nema listova, koristi se početni datum dnevnika.'}</small></div>
+  <div class="cover-date-group"><label><span>Završetak radova</span><input name="coverEndDate" type="date" value="${esc(dates.end)}" ${readOnly?'disabled':''}></label>
+  <small class="muted">Ostavite prazno dok radovi nisu završeni.</small>${dates.last&&!readOnly?`<button class="cover-date-suggestion" type="button" data-act="coverUseLastDate">Preuzmi datum poslednjeg lista (${esc(formatDate(dates.last))})</button>`:''}</div></div></div>
+  ${dates.end&&dates.start&&dates.end<dates.start?'<p class="warning">Proverite datume: završetak je pre početka radova.</p>':''}
+  <div class="actions cover-editor-actions">${readOnly?`<button type="button" class="primary" data-go="coverPreview">Pregled naslovne strane</button><button type="button" data-act="coverPdf">${pageIcon('download')} Preuzmi PDF</button>`:`<button type="submit" class="primary" data-cover-action="save">Sačuvaj naslovnu stranu</button><button type="submit" data-cover-action="preview">${pageIcon('eye')} Sačuvaj i pregledaj</button><button type="submit" data-cover-action="pdf">${pageIcon('download')} Sačuvaj i preuzmi PDF</button>`}</div>
+  </form></section>`;
+}
+function coverEdits(journal,values){
+  const automatic=!!values.coverStartAuto;
+  const start=automatic?'':String(values.coverStartDate||''),end=String(values.coverEndDate||'');
+  if(!automatic&&!validCoverDate(start))throw Error('Izaberite ispravan datum početka radova.');
+  if(end&&!validCoverDate(end))throw Error('Izaberite ispravan datum završetka radova.');
+  const effectiveStart=start||coverDates(journal).automaticStart;
+  if(end&&effectiveStart&&end<effectiveStart)throw Error('Završetak radova ne može biti pre početka radova.');
+  return {coverStartDate:start,coverEndDate:end,responsible:String(values.responsible||'').trim(),supervision:String(values.supervision||'').trim()};
+}
+function saveCoverEditor(form){
+  const found=locateJournal(form.dataset.journal);
+  if(!found||found.journal.id!==activeJournal()?.id||companyReadOnly(projectCompany(found.project))){setStatus('Naslovna strana nije dostupna za izmenu.');return null;}
+  const {project,journal}=found;
+  let fields;
+  try{
+    fields=coverEdits(journal,{...formObject(form),coverStartAuto:form.elements.coverStartAuto.checked});
+  }catch(error){setStatus(error.message);return null;}
+  const signatoriesChanged=['responsible','supervision'].some(key=>fields[key]!==String(journal[key]||''));
+  if(signatoriesChanged&&journal.entries.length&&!window.confirm('Promeniti odgovorna lica na naslovnoj strani i svim postojećim i budućim listovima ovog dnevnika?'))return null;
+  if(Object.keys(fields).every(key=>String(journal[key]||'')===fields[key]))return journal;
+  const replacement={...journal,...fields,updatedAt:new Date().toISOString()};
+  if(!commitJournalNumbering(project,journal,replacement,state.trash,'Naslovna strana je sačuvana.'))return null;
+  return replacement;
+}
+function renderCoverPreview(project,journal){
+  return `<section class="sheet-preview-compact"><div class="panel sheet-preview-controls no-print"><div class="entry-compact-top">${coverBackButton('cover','Nazad na naslovnu stranu')}</div>
+  <div class="sheet-preview-heading"><h1>Naslovna strana</h1><p>${esc(project.name)} · ${esc(journal.title)}</p></div>
+  <div class="sheet-preview-actions"><button type="button" class="primary" data-act="coverPdf">${pageIcon('download')} Preuzmi PDF</button><button type="button" data-act="printShown">${pageIcon('print')} Štampaj</button></div></div>
+  <div class="sheet-viewport"><div class="sheet-scale-space">${journalCover(project,journal)}</div></div>
+  <div class="sheet-zoom-toolbar no-print"><button type="button" data-zoom="out" aria-label="Umanji">−</button><button type="button" data-zoom="fit">Prilagodi ekranu</button><button type="button" data-zoom="in" aria-label="Uvećaj">+</button></div></section>`;
+}
 function journalCover(project,journal){
- const investor=projectInvestor(project),company=projectCompany(project);
+ const values=coverValues(project,journal),dates=coverDates(journal);
  const field=(label,value)=>`<div class="cover-field"><b>${esc(label)}</b><span>${esc(value||'')}</span></div>`;
  const sketch=`<svg class="cover-sketch" viewBox="0 0 320 132" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="#999" stroke-width=".65" aria-hidden="true"><g opacity=".8"><path d="M4 101L104 125 242 95 315 119M4 109l96 20 142-30M8 75l89 22 135-38-89-22zM8 75v28m89-6v27m135-65v36M8 49l89 22 135-38-89-22zM8 49v26m89-4v26m135-64v26M8 46l89 22 135-38M23 39v61m23-55v62m25-55v62m26-61v71m28-81v72m27-80v73m27-80v73m27-81v75m26-81v76M13 54l83 21 135-38M13 79l83 21 135-38M18 37v-9m27 14V30m26 19V37m26 18V43m28 3V34m27 5V27m27 5V20m27 5V13"/><path d="M115 116V8l-5-7-5 7v111M105 8h10m-10 9 10 10-10 10 10 10-10 10 10 10-10 10 10 10-10 10 10 10M51 22L110 1 264 25 51 25zM51 25l12-6 12 6 12-6 12 6 12-6 12 6 12-6 12 6 12-6 12 6 12-6 12 6 12-6 12 6 12-6 12 6 12-6 12 6M235 25v21m-3 0q0 6 5 3v-3"/><ellipse cx="54" cy="111" rx="12" ry="15"/><ellipse cx="54" cy="111" rx="9" ry="12"/><path d="M50 96L25 89Q12 90 12 104t13 16l27 6M60 96l22 5"/><ellipse cx="82" cy="117" rx="10" ry="13"/><ellipse cx="82" cy="117" rx="7" ry="10"/><path d="M79 104l-15-5M79 130l-14-5M0 127l25-4m73 5 34-7m15 5 42-10m15 8 40-12"/></g></svg>`;
- return `<article class="journal-sheet original-sheet diary-cover"><div class="cover-frame"><div class="cover-top">${sketch}<img class="cover-brand" src="./smart-dnevnik-logo.png" alt="Smart Dnevnik"><div class="cover-top-rule"></div></div><div class="cover-heading"><h1>GRAĐEVINSKI DNEVNIK</h1><div><i>${esc(journal.trade||journal.title||'')}</i></div></div><div class="cover-grid">${field('Izvođač',journal.contractor||company?.name)}${field('Investitor',journal.investorName??investor?.name??project.investor)}${field('Odgovorni izvođač',journal.responsible)}${field('Nadzorni organ',journal.supervision)}${field('Objekat',project.name)}${field('Mesto',project.location)}${field('Početak radova','')}${field('Završetak radova','')}</div><div class="cover-bottom-rule"></div></div></article>`;
+ return `<article class="journal-sheet original-sheet diary-cover"><div class="cover-frame"><div class="cover-top">${sketch}<img class="cover-brand" src="./smart-dnevnik-logo.png" alt="Smart Dnevnik"><div class="cover-top-rule"></div></div><div class="cover-heading"><h1>GRAĐEVINSKI DNEVNIK</h1><div><i>${esc(values.trade)}</i></div></div><div class="cover-grid">${field('Izvođač',values.contractor)}${field('Investitor',values.investor)}${field('Odgovorni izvođač',values.responsible)}${field('Nadzorni organ',values.supervision)}${field('Objekat',values.object)}${field('Mesto',values.location)}${field('Početak radova',dates.start?formatDate(dates.start):'')}${field('Završetak radova',dates.end?formatDate(dates.end):'')}</div><div class="cover-bottom-rule"></div></div></article>`;
 }
 // Keep the writing rules aligned with the actual text line boxes, including legacy long sheets.
 // Wrap text using the browser's actual font/layout, then render each line with its own rule.
@@ -1633,6 +1702,19 @@ document.addEventListener('click', event => {
   const project = activeProject();
   const journal = activeJournal();
 
+  if(action==='openCover'){
+    const found=locateJournal(id);
+    if(!found)return;
+    if(['dashboard','journals','backup','projects'].includes(tab))journalReturnTab=tab;
+    state.activeCompanyId=found.project.companyId;state.activeProjectId=found.project.id;state.activeJournalId=found.journal.id;
+    go('cover');return;
+  }
+  if(action==='coverPdf'&&project&&journal){void exportDiaryPdf(project,journal,'cover','download');return;}
+  if(action==='coverUseLastDate'&&journal&&tab==='cover'&&!companyReadOnly(projectCompany(project))){
+    const last=coverDates(journal).last,form=$('coverForm');
+    if(last&&form)form.elements.coverEndDate.value=last;
+    return;
+  }
   if(action==='exportZip'){void exportZipArchive();return;}
   if(action==='adminNotifications'){window.smartOpenNotificationSettings?.();return;}
   if(action==='openSettingsPage'&&tab==='settings'){settingsPage=['license','profile','diary','pdf','sync','support','appearance'].includes(button.dataset.key)?button.dataset.key:'';render();window.scrollTo({top:0,behavior:'instant'});return;}
@@ -1958,6 +2040,15 @@ document.addEventListener('submit', event => {
   event.preventDefault();
   const form = event.target;
   if (form.id === 'entryForm') return;
+  if(form.id==='coverForm'){
+    const saved=saveCoverEditor(form);
+    if(!saved)return;
+    const action=event.submitter?.dataset.coverAction||'save';
+    if(action==='preview')go('coverPreview');
+    else if(action==='pdf'){render();void exportDiaryPdf(activeProject(),saved,'cover','download');}
+    else render();
+    return;
+  }
   if(companyReadOnly()&&form.id!=='companyForm'){setStatus('Arhivirana firma je dostupna samo za pregled.');return;}
   if(form.matches('.project-signatories-form')){
    const found=locateJournal(form.dataset.journal);
@@ -2071,6 +2162,11 @@ document.addEventListener('change', async event => {
   const target = event.target;
   if(Object.hasOwn(zipOptions,target.id)){zipOptions[target.id]=target.checked;return;}
   if(target.matches('input[data-setting]')&&Object.hasOwn(SETTINGS_DEFAULTS,target.dataset.setting)){const key=target.dataset.setting,old=state.settings[key];state.settings[key]=target.checked;applyAppearance();if(key==='cyrillic')applyScript();if(!persist('Podešavanje je sačuvano lokalno.')){state.settings[key]=old;target.checked=old;applyAppearance();if(key==='cyrillic')applyScript();setStatus('Podešavanje nije sačuvano.');}return;}
+  if(target.form?.id==='coverForm'&&target.name==='coverStartAuto'){
+    const journal=activeJournal(),input=target.form.elements.coverStartDate;
+    if(journal&&input){input.disabled=target.checked; if(target.checked||!input.value)input.value=coverDates(journal).automaticStart;}
+    return;
+  }
   if (target.id === 'activeCompanySelect') {
     if(tab==='new')flushEntryAutosave();
     state.activeCompanyId = target.value;
@@ -2207,7 +2303,7 @@ window.smartReceive = (data, preserve = false) => {
   state.activeCompanyId=project?.companyId|| (state.companies.some(c=>c.id===context.company)?context.company:null);
   state.activeProjectId=project?.id||null;
   state.activeJournalId=found?.journal.id||null;
-  if(['entries','preview','print'].includes(tab)&&!found&&!showSamplePdf){tab='journals';}
+  if(['entries','preview','print','cover','coverPreview'].includes(tab)&&!found&&!showSamplePdf){tab='journals';}
   if(tab==='preview'&&!found?.journal.entries.some(e=>e.id===previewEntryId)){tab='entries';}
   // Leave an unchanged sheet untouched, preserving pinch zoom and scroll.
   if(tab==='preview'&&found&&oldView===journalSheet(found.project,found.journal,found.journal.entries.find(e=>e.id===previewEntryId))){renderNavigation();renderContextBar();return;}

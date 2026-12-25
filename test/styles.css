@@ -687,3 +687,23 @@ label { color: #52525b; font-size: .82rem; font-weight: 620; }
 .original-sheet .original-shifts u{display:block;flex:1;min-width:0;text-align:center;white-space:nowrap;line-height:1.1;padding:0 0 1px;min-height:3mm}
 .original-sheet .original-shifts .shift-time>span{flex:none;white-space:nowrap}
 
+
+/* Cover editor only; the original printed cover frame, grid and typography stay intact. */
+.cover-editor .cover-editor-field>span{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.cover-editor .cover-editor-field small{font-weight:400;font-size:.75rem}
+.cover-editor .cover-dates{margin-top:20px;padding-top:16px;border-top:1px solid var(--ui-line)}
+.cover-editor .cover-dates h2{margin:0 0 12px;font-size:1.1rem}
+.cover-editor .cover-date-group{display:grid;align-content:start;gap:8px;min-width:0}
+.cover-editor .cover-auto-choice{display:flex;align-items:center;gap:8px;font-size:.85rem}
+.cover-editor .cover-auto-choice input{width:auto;min-width:0;margin:0;flex:none}
+.cover-editor .cover-date-suggestion{justify-self:start;text-align:left;font-size:.83rem}
+.cover-editor .cover-editor-actions{margin-top:20px;flex-wrap:wrap}
+.cover-editor input[readonly]{font-weight:500}
+.smart-dark .cover-editor input[readonly]{background:#27272a;color:#e4e4e7}
+.cover-field:nth-last-child(-n+2) span:not(:empty){position:relative}
+.cover-field:nth-last-child(-n+2) span:not(:empty):after{position:absolute;left:3mm;right:3mm;top:calc(50% + 2.5mm);width:auto;margin:0}
+@media(max-width:640px){
+ .entry-toolbar button.entry-cover-button:not(.entry-new){flex:1 0 100%;order:2;padding:0 12px}
+ .entry-toolbar button.entry-cover-button:not(.entry-new) span{display:inline}
+ .cover-editor .cover-editor-actions button{width:100%}
+}
