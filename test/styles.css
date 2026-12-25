@@ -703,7 +703,23 @@ label { color: #52525b; font-size: .82rem; font-weight: 620; }
 .cover-field:nth-last-child(-n+2) span:not(:empty){position:relative}
 .cover-field:nth-last-child(-n+2) span:not(:empty):after{position:absolute;left:3mm;right:3mm;top:calc(50% + 2.5mm);width:auto;margin:0}
 @media(max-width:640px){
- .entry-toolbar button.entry-cover-button:not(.entry-new){flex:1 0 100%;order:2;padding:0 12px}
- .entry-toolbar button.entry-cover-button:not(.entry-new) span{display:inline}
  .cover-editor .cover-editor-actions button{width:100%}
 }
+
+/* Cover is a full-width navigation card, not an icon in the compact export toolbar. */
+.entry-compact button.entry-cover-card{display:grid;grid-template-columns:42px minmax(0,1fr) 20px;align-items:center;gap:12px;width:100%;min-height:70px;margin:0 0 16px;padding:11px 13px;text-align:left;white-space:normal;border:1px solid #d4d4d8;border-radius:10px;background:#fafafa;color:#18181b;box-shadow:none}
+.entry-compact .entry-cover-card:hover{background:#f4f4f5;border-color:#a1a1aa}
+.entry-cover-card .entry-cover-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:9px;border:1px solid #e4e4e7;background:white;color:#27272a}
+.entry-cover-card .entry-cover-icon svg{width:23px;height:23px}
+.entry-cover-card .entry-cover-copy{display:flex;flex-direction:column;min-width:0;gap:4px}
+.entry-cover-card .entry-cover-copy strong{display:block;font-size:.98rem;line-height:1.2;font-weight:700}
+.entry-cover-card .entry-cover-copy small{display:block;color:#71717a;font-size:.77rem;line-height:1.35;font-weight:400}
+.entry-cover-card .entry-cover-arrow{display:grid;place-items:center;color:#71717a}
+.smart-dark .entry-compact button.entry-cover-card:not(.primary):not(.active):not(.menu-overlay){background:#202024;color:#f4f4f5;border-color:#48484f}
+.smart-dark .entry-compact button.entry-cover-card:not(.primary):hover{background:#29292d;border-color:#71717a}
+.smart-dark .entry-cover-card .entry-cover-icon{background:#303036;color:#f4f4f5;border-color:#48484f}
+.smart-dark .entry-cover-card .entry-cover-copy small,.smart-dark .entry-cover-card .entry-cover-arrow{color:#a1a1aa}
+/* The dark-mode active badge previously had white text on a pale background. */
+.smart-dark .entry-compact .entry-meta .status-badge{background:#20382b;color:#a7f3c3;border:1px solid #34533e}
+.smart-dark .entry-compact .entry-meta .status-badge.finished{background:#303036;color:#d4d4d8;border-color:#48484f}
+@media(max-width:360px){.entry-compact button.entry-cover-card{grid-template-columns:38px minmax(0,1fr) 16px;gap:9px;padding:10px}.entry-cover-card .entry-cover-icon{width:38px;height:38px}}
